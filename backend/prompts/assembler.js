@@ -469,7 +469,7 @@ export async function buildWritingPrompt(sessionId, options = {}) {
       if (writing.global_post_prompt) postParts.push(tv(writing.global_post_prompt));
       // 有玩家名时自动注入提醒，防止长对话后叙述者捏造或混淆玩家名
       if (personaName) {
-        postParts.push(tv('（玩家角色名为{{user}}，请在叙述中严格使用此名字，不可捏造或替换。）'));
+        postParts.push(tv('（玩家角色名为{{user}}；需要点名时只用这个名字，不可捏造或替换。人称按上方写作要求。）'));
       }
       if (writing.suggestion_enabled) postParts.push(tv(WRITING_SUGGESTION_PROMPT));
     }
