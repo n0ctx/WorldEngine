@@ -151,7 +151,7 @@ test('本轮明确完成的无参与者事项进入更新输入并可自动结�
     responseKeys: [], round: 2, relevantIds: new Set(),
   });
   assert.match(prompt, /【本轮相关的未了事项】\nt1｜［任务］归还账本/);
-  assert.match(prompt, /【世界当前时间】\d{4}-\d{2}-\d{2}T\d{2}:\d{2}（故事时间未设置，暂按系统时间）/);
+  assert.match(prompt, /【世界当前时间】未设置。.*系统日期 \d{4}-\d{2}-\d{2}，时刻仍按正文推断/);
 
   process.env.MOCK_LLM_COMPLETE = JSON.stringify({ entity_fields: {}, memory: [
     { op: 'resolve_thread', thread: 't1', outcome: 'resolved' },

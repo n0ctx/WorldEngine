@@ -659,9 +659,12 @@ function isPerson(entity) {
   return entity.type === 'player' || entity.type === 'character';
 }
 
-/** 状态更新用的世界当前时间：故事时间未设置时按系统时间，并注明。 */
+/** 状态更新用的世界当前时间：故事时间未设置时要求按正文推断，仅给系统日期兜底。 */
 export function renderWorldTimeForUpdate(sessionId) {
-  return getCurrentWorldProfile(sessionId).time || `${formatSystemWorldTime()}（故事时间未设置，暂按系统时间）`;
+  const time = getCurrentWorldProfile(sessionId).time;
+  if (time) return time;
+  // 不把系统时刻当故事时间：模型会照抄，深夜剧情被记成下午。只给日期作兜底，时刻由正文推断。
+  return `未设置。按本轮正文和世界观推断故事时间，昼夜、季节要与正文一致，本轮用 set_world 写入；正文看不出日期时可用系统日期 ${formatSystemWorldTime().slice(0, 10)}，时刻仍按正文推断。`;
 }
 
 /**
