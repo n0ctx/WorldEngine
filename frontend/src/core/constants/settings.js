@@ -2,8 +2,8 @@ import {
   OLLAMA_DEFAULT_BASE_URL,
   LMSTUDIO_DEFAULT_BASE_URL,
   LLAMACPP_DEFAULT_BASE_URL,
-  PROVIDER_THINKING_LEVELS,
 } from '../utils/constants.js';
+import { getThinkingOptions } from '../../../../shared/thinking-levels.mjs';
 
 export const LLM_PROVIDERS = [
   { value: 'openai', label: 'OpenAI' },
@@ -109,12 +109,12 @@ export const SETTINGS_MODE = { CHAT: 'chat', WRITING: 'writing' };
 
 export const DIARY_DATE_MODE = { VIRTUAL: 'virtual', REAL: 'real' };
 
-export function getProviderDisplaySettings(provider, onThinkingLevelChange) {
+export function getProviderDisplaySettings(provider, model, onThinkingLevelChange) {
   const isLocal = provider && LOCAL_PROVIDERS.includes(provider);
   const needsBaseUrl = provider && NEEDS_BASE_URL_PROVIDERS.has(provider);
   const providerHint = provider ? (PROVIDER_HINTS[provider] || null) : null;
   // 思考强度档位的单一来源见 shared/thinking-levels.mjs，后端按同一张表校验与拼请求体
-  const thinkingOptions = onThinkingLevelChange ? (PROVIDER_THINKING_LEVELS[provider] ?? []) : [];
+  const thinkingOptions = onThinkingLevelChange ? getThinkingOptions(provider, model) : [];
 
   return { isLocal, needsBaseUrl, providerHint, thinkingOptions };
 }

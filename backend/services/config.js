@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLogger, formatMeta } from '../utils/logger.js';
-import { isThinkingLevelSupported, normalizeSamplingValue, SAMPLING_PARAM_KEYS } from '../utils/constants.js';
+import { normalizeSamplingValue, SAMPLING_PARAM_KEYS } from '../utils/constants.js';
+import { normalizeThinkingLevel } from '../../shared/thinking-levels.mjs';
 import { isSupportedProvider } from '../llm/providers/supported.js';
 
 const log = createLogger('svc', 'green');
@@ -216,11 +217,12 @@ function normalizeSampling(value) {
   return Object.fromEntries(SAMPLING_PARAM_KEYS.map((key) => [key, normalizeSamplingValue(key, src[key])]));
 }
 
-// 当前服务商不支持的思考档位（换了服务商、档位表更新）回到「自动」；返回是否改动过
-function clearUnsupportedThinkingLevel(section) {
+// 迁移旧档位；当前模型不支持的档位回到「自动」。
+function normalizeSectionThinkingLevel(section) {
   if (section?.thinking_level == null) return false;
-  if (isThinkingLevelSupported(section.provider, section.thinking_level)) return false;
-  section.thinking_level = null;
+  const level = normalizeThinkingLevel(section.provider, section.thinking_level, section.model);
+  if (level === section.thinking_level) return false;
+  section.thinking_level = level;
   return true;
 }
 
@@ -258,7 +260,7 @@ function normalizeLlmSection(section, defaults) {
       : {}),
     ...(Object.hasOwn(defaults, 'sampling') ? { sampling: normalizeSampling(src.sampling) } : {}),
   };
-  clearUnsupportedThinkingLevel(normalized);
+  normalizeSectionThinkingLevel(normalized);
   return normalized;
 }
 
@@ -401,7 +403,7 @@ function migrateConfig(config) {
     const changed = [
       mergeSectionKeys(section, config.provider_keys),
       resetUnsupportedProvider(section, defaults),
-      clearUnsupportedThinkingLevel(section),
+      normalizeSectionThinkingLevel(section),
     ];
     dirty = changed.includes(true) || dirty;
   }

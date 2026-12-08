@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import LlmConfigPanel from '../LlmConfigPanel.jsx';
 import { SETTINGS_MODE } from '../../../core/constants/settings.js';
@@ -30,6 +30,16 @@ function renderPanel(overrides = {}) {
 }
 
 describe('LlmConfigPanel', () => {
+  it('Qwen4 RP 的思考下拉显示超高档，不显示中档', () => {
+    const llm = { provider: 'llamacpp', model: 'qwen4-35b-rp', thinking_level: 'effort_low' };
+    renderPanel({ llm, auxLlm: llm });
+    const triggers = screen.getAllByRole('button', { name: '低' });
+    expect(triggers).toHaveLength(2);
+    fireEvent.click(triggers[0]);
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual(['自动（模型默认）', '关闭', '低', '高', '超高']);
+  });
+
   it('不再渲染 Embedding 区块或其测试按钮', async () => {
     renderPanel();
 

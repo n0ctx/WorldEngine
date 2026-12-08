@@ -38,6 +38,7 @@ function on(note) {
 const MINIMAX_LEVELS = [off('M3'), on(), ...efforts(['low', 'medium', 'high', 'xhigh', 'max'], 'M3.1 Flash')];
 const QWEN_LEVELS = [off(), on('强度由模型决定'), ...budgets('qwen')];
 const LOCAL_EFFORT_LEVELS = [off(), ...efforts(['low', 'medium', 'high'])];
+const QWEN4_RP_LEVELS = [off(), ...efforts(['low', 'high', 'xhigh'])];
 
 export const PROVIDER_THINKING_LEVELS = Object.freeze({
   openai: [
@@ -74,6 +75,20 @@ export const PROVIDER_THINKING_LEVELS = Object.freeze({
   llamacpp: LOCAL_EFFORT_LEVELS,
 });
 
+export function usesQwen4RpThinking(provider, model) {
+  return provider === 'llamacpp' && model === 'qwen4-35b-rp';
+}
+
+export function getThinkingOptions(provider, model) {
+  return usesQwen4RpThinking(provider, model) ? QWEN4_RP_LEVELS : (PROVIDER_THINKING_LEVELS[provider] ?? []);
+}
+
+export function normalizeThinkingLevel(provider, level, model) {
+  // 旧版共用 llama.cpp 的「中」。迁到最低的开启档，避免让副模型因升档而变慢。
+  if (level === 'effort_medium' && usesQwen4RpThinking(provider, model)) return 'effort_low';
+  return getThinkingOptions(provider, model).some((option) => option.value === level) ? level : null;
+}
+
 export function isThinkingLevelSupported(provider, level) {
-  return PROVIDER_THINKING_LEVELS[provider]?.some((option) => option.value === level) ?? false;
+  return normalizeThinkingLevel(provider, level) !== null;
 }

@@ -35,6 +35,21 @@ describe('createModelSectionChangeHandler', () => {
     expect(getSection()).toMatchObject({ provider: null, base_url: null, model: '', has_key: false });
   });
 
+  it('切换 llama.cpp 模型时，本地思考档位随新模型迁移或清空', async () => {
+    const { handle, patchConfig, getSection } = createHarness(
+      { path: ['llm'], providerPatch: (provider) => ({ provider }), empty: '' },
+      { llm: { model: 'qwen3.8-27b-ultra', thinking_level: 'effort_medium' } },
+    );
+    await handle('provider', 'llamacpp');
+    await handle('model', 'qwen4-35b-rp');
+    expect(getSection().thinking_level).toBe('effort_low');
+    expect(patchConfig).toHaveBeenLastCalledWith({ llm: { model: 'qwen4-35b-rp' } });
+
+    await handle('thinking_level', 'effort_xhigh');
+    await handle('model', 'qwen3.8-27b-ultra');
+    expect(getSection().thinking_level).toBeNull();
+  });
+
   it('has_key 只改本地，其余字段同时写回后端', async () => {
     const { handle, patchConfig, getSection } = createHarness({ path: ['llm'], providerPatch: vi.fn(), empty: '' });
 

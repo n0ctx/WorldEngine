@@ -336,6 +336,19 @@ test('completeWithTools: handler 抛 ToolLoopCancelledError → 透传不吞', a
 });
 
 
+test('llamacpp: Qwen4 RP 发送模板原生档位，兼容遗留中档', async () => {
+  const levels = [null, 'thinking_disabled', 'effort_low', 'effort_high', 'effort_xhigh', 'effort_medium'];
+  const { calls, restore } = mockFetchSequence(levels.map(() => ({ json: chatResp({ content: 'ok' }) })));
+  try {
+    for (const thinking_level of levels) {
+      await complete([{ role: 'user', content: 'hi' }], { ...baseConfig(), model: 'qwen4-35b-rp', thinking_level });
+    }
+    assert.deepEqual(calls.map(({ body }) => body.reasoning_effort), [undefined, undefined, 'low', 'high', 'xhigh', 'low']);
+    assert.deepEqual(calls[1].body.chat_template_kwargs, { enable_thinking: false });
+    assert.equal(calls[0].body.chat_template_kwargs, undefined);
+  } finally { restore(); }
+});
+
 test('llamacpp: 未填 base_url 时回落到 llama.cpp 默认端口', async () => {
   const { calls, restore } = mockFetchSequence([{ json: chatResp({ content: 'ok' }) }]);
   try {

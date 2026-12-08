@@ -61,6 +61,18 @@ test('思考档位：保存与读取时，当前服务商不支持的档位都�
   assert.equal(sandbox.readConfig().llm.thinking_level, null);
 });
 
+test('Qwen4 RP 的旧中档在读取与保存时迁为低档，其他 llama.cpp 模型保留中档', () => {
+  const old = { provider: 'llamacpp', model: 'qwen4-35b-rp', thinking_level: 'effort_medium' };
+  sandbox.writeConfig({ llm: old, aux_llm: { ...old, model: 'qwen3.8-27b-ultra' }, writing: { llm: old } });
+  const config = getConfig();
+  assert.equal(config.llm.thinking_level, 'effort_low');
+  assert.equal(config.aux_llm.thinking_level, 'effort_medium');
+  assert.equal(config.writing.llm.thinking_level, 'effort_low');
+  assert.equal(sandbox.readConfig().llm.thinking_level, 'effort_low');
+  assert.equal(updateConfig({ llm: { thinking_level: 'effort_xhigh' } }).llm.thinking_level, 'effort_xhigh');
+  assert.equal(updateConfig({ llm: { thinking_level: 'effort_medium' } }).llm.thinking_level, 'effort_low');
+});
+
 test('对话和写作的行为配置分别保存', () => {
   fs.rmSync(sandbox.configPath, { force: true });
   updateConfig({

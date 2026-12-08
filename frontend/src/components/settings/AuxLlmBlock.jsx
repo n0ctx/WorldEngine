@@ -37,7 +37,7 @@ export default function AuxLlmBlock({ providers, config, onProviderChange, onBas
   }
 
   const { isLocal, needsBaseUrl, providerHint, thinkingOptions } =
-    getProviderDisplaySettings(config.provider, onThinkingLevelChange);
+    getProviderDisplaySettings(config.provider, config.model, onThinkingLevelChange);
 
   return (
     <div className="we-settings-field-group">

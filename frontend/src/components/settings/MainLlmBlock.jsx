@@ -29,7 +29,7 @@ function MainLlmProviderSettings({
   const inheritLabel = inheritFrom?.label ?? '主模型';
   const inheritModel = inheritFrom?.model ?? '';
   const { isLocal, needsBaseUrl, providerHint, thinkingOptions } =
-    getProviderDisplaySettings(config.provider, onThinkingLevelChange);
+    getProviderDisplaySettings(config.provider, config.model, onThinkingLevelChange);
 
   async function handleSaveKey() {
     if (!config.provider) {

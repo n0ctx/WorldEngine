@@ -1,4 +1,5 @@
 import { DIARY_DATE_MODE } from '../constants/settings.js';
+import { normalizeThinkingLevel } from '../../../../shared/thinking-levels.mjs';
 
 export function readMainModelSettings(config) {
   return {
@@ -128,7 +129,11 @@ export function createModelSectionChangeHandler(patchConfig, setSection, { path,
     } else if (field === 'has_key') {
       setSection((previous) => ({ ...previous, has_key: value }));
     } else {
-      setSection((previous) => ({ ...previous, [field]: value }));
+      setSection((previous) => ({
+        ...previous,
+        [field]: value,
+        ...(field === 'model' && { thinking_level: normalizeThinkingLevel(previous.provider, previous.thinking_level, value) }),
+      }));
       await patchConfig(nestUnder(path, { [field]: value }));
     }
   };

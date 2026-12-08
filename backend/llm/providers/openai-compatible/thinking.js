@@ -3,8 +3,8 @@ import {
   THINKING_BUDGET_LOW,
   THINKING_BUDGET_MEDIUM,
   THINKING_BUDGET_HIGH,
-  isThinkingLevelSupported,
 } from '../../../utils/constants.js';
+import { normalizeThinkingLevel, usesQwen4RpThinking } from '../../../../shared/thinking-levels.mjs';
 import { resolveThinkingEffort } from '../_shared/thinking-budget.js';
 
 /** qwen-style thinking_budget（enable_thinking + thinking_budget 数值） */
@@ -46,9 +46,9 @@ export function acceptsSamplingParams(config, thinkingState) {
  * 返回值：'enabled'（思考开启）| 'disabled'（显式关闭）| null（未应用任何字段：自动 / 不支持）
  */
 export function applyThinkingToOpenAICompatibleBody(body, config) {
-  const lvl = config?.thinking_level;
   const provider = config?.provider;
-  if (!lvl || !isThinkingLevelSupported(provider, lvl)) return null;
+  const lvl = normalizeThinkingLevel(provider, config?.thinking_level, config?.model);
+  if (!lvl) return null;
 
   const disabled = lvl === 'thinking_disabled';
   const state = disabled ? 'disabled' : 'enabled';
@@ -89,9 +89,9 @@ export function applyThinkingToOpenAICompatibleBody(body, config) {
       if (effort) body.reasoning_effort = effort;
       return state;
     case 'llamacpp':
-      // Qwen3 模板认 chat_template_kwargs.enable_thinking 关闭思考
+      // 模板开关可显式关闭；Qwen4 RP 的顶层 reasoning_effort=off 反而会落到 high。
       if (disabled) body.chat_template_kwargs = { ...(body.chat_template_kwargs || {}), enable_thinking: false };
-      else body.reasoning_effort = LLAMACPP_EFFORTS[lvl];
+      else body.reasoning_effort = usesQwen4RpThinking(provider, config.model) ? effort : LLAMACPP_EFFORTS[lvl];
       return state;
     default:
       return null;
