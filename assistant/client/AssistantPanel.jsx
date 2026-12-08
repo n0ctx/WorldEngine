@@ -11,7 +11,6 @@ import {
   streamAgent,
   resumeTask,
   fetchTask,
-  recoverTask,
   listRecoverableTasks,
   cancelTask,
   truncateFrom as apiTruncateFrom,
@@ -21,11 +20,9 @@ import MessageList from './MessageList.jsx';
 import InputBox from './InputBox.jsx';
 import DragHandle from './DragHandle.jsx';
 import { findRegenerateSource } from './message-helpers.js';
+import { loadAssistantContext, loadRecoveryTask, recoveryIsCurrent } from './conversation-context.js';
 import { SSE_EVENTS } from '../server/sse-events.js';
 import useStore from '../../frontend/src/core/state/index.js';
-import { getWorld } from '../../frontend/src/core/api/worlds.js';
-import { getCharacter } from '../../frontend/src/core/api/characters.js';
-import { getConfig } from '../../frontend/src/core/api/config.js';
 import { log } from '../../frontend/src/core/utils/logger.js';
 import { useEscapeKey } from '../../frontend/src/core/hooks/useEscapeKey.js';
 import IconButton from '../../frontend/src/components/ui/IconButton.jsx';
@@ -36,24 +33,8 @@ function isRestartInterrupted(error) {
   return error === RECOVERABLE_TERMINAL_ERROR;
 }
 
-async function loadAssistantContext(currentWorldId, currentCharacterId) {
-  let context = { worldId: currentWorldId, characterId: currentCharacterId };
-  try {
-    const [world, character, config] = await Promise.all([
-      currentWorldId ? getWorld(currentWorldId).catch(() => null) : Promise.resolve(null),
-      currentCharacterId ? getCharacter(currentCharacterId).catch(() => null) : Promise.resolve(null),
-      getConfig().catch(() => null),
-    ]);
-    context = { ...context, world, character, config };
-  } catch {
-    // 上下文拉取失败不阻断
-  }
-  return context;
-}
-
 async function resumeAssistantTask({ nextTaskId, abortRef, setIsStreaming, ingestEvent }) {
-  if (!nextTaskId) return;
-  abortRef.current?.abort?.();
+  if (!nextTaskId || abortRef.current) return;
   const ctrl = new AbortController();
   abortRef.current = ctrl;
   setIsStreaming(true);
@@ -75,78 +56,59 @@ async function resumeAssistantTask({ nextTaskId, abortRef, setIsStreaming, inges
   }
 }
 
-async function recoverAssistantTask({ recovery, runtime }) {
-  const {
-    isOpen,
-    isStreaming,
-    taskId,
-    status,
-    isRestartRecoverable,
-    currentWorldId,
-    currentCharacterId,
-  } = recovery;
-  const { abortRef, recoveringRef, recoveryToastKeyRef, setIsStreaming } = runtime;
-  if (!isOpen || recoveringRef.current || isStreaming) return;
-  const shouldRecover = Boolean(taskId) || status === 'running' || isRestartRecoverable;
-  if (!shouldRecover) return;
+function notifyRecovery(task, mode, toastKeyRef) {
+  const key = `${task.id}:${task.updatedAt ?? ''}:${task.status}:${task.error ?? ''}`;
+  if (toastKeyRef.current === key) return;
+  toastKeyRef.current = key;
+  if (task.status === 'failed') {
+    log.warn('assistant.resume.interrupted', null, { toast: '已恢复中断前快照，旧执行因服务重启已停止' });
+  } else if (mode === 'latest') {
+    log.info('assistant.resume.latest', null, { toast: '已恢复最近的写卡助手任务' });
+  } else {
+    log.info('assistant.resume.reconnected', null, { toast: '写卡助手已恢复连接' });
+  }
+}
 
+async function notifyOtherRecoverableTasks({ currentWorldId, currentCharacterId }, isStillCurrent) {
+  const others = await listRecoverableTasks({
+    worldId: currentWorldId ?? null,
+    characterId: currentCharacterId ?? null,
+  }).catch(() => []);
+  if (others.length > 0 && isStillCurrent()) {
+    log.info('assistant.resume.other_context', null, {
+      toast: `其它世界 / 角色还有 ${others.length} 个未完成的写卡任务，切换上下文后可继续`,
+    });
+  }
+}
+
+function canStartRecovery({ isOpen, isStreaming, taskId, status, isRestartRecoverable }, { abortRef, recoveringRef }) {
+  return isOpen && !isStreaming && !abortRef.current && !recoveringRef.current
+    && (Boolean(taskId) || status === 'running' || isRestartRecoverable);
+}
+
+async function recoverAssistantTask({ recovery, runtime }) {
+  if (!canStartRecovery(recovery, runtime)) return;
+  const { abortRef, recoveringRef, recoveryToastKeyRef, setIsStreaming } = runtime;
+
+  const initial = useAssistantStore.getState();
+  const isStillCurrent = () => recoveryIsCurrent(initial, recovery, abortRef);
   recoveringRef.current = true;
   try {
-    let task = null;
-    let recoveryMode = 'existing';
-    if (taskId) task = await fetchTask(taskId).catch(() => null);
-    if (!task) {
-      // 按当前世界 / 角色上下文严格匹配，避免跨上下文串台。
-      task = await recoverTask({
-        worldId: currentWorldId ?? null,
-        characterId: currentCharacterId ?? null,
-      }).catch(() => null);
-      recoveryMode = 'latest';
-    }
+    const { task, mode: recoveryMode } = await loadRecoveryTask(recovery, isStillCurrent);
+    if (!isStillCurrent()) return;
     const store = useAssistantStore.getState();
     if (!task) {
-      if (taskId) store.resetTask();
-      // 当前上下文无可恢复任务时，主动检查其它上下文是否还有未完成任务，给用户一个温和提示。
-      try {
-        const others = await listRecoverableTasks({
-          worldId: currentWorldId ?? null,
-          characterId: currentCharacterId ?? null,
-        });
-        if (others.length > 0) {
-          log.info('assistant.resume.other_context', null, {
-            toast: `其它世界 / 角色还有 ${others.length} 个未完成的写卡任务，切换上下文后可继续`,
-          });
-        }
-      } catch {
-        // 忽略列表查询失败
-      }
+      if (recovery.taskId) store.resetTask();
+      const current = useAssistantStore.getState();
+      await notifyOtherRecoverableTasks(recovery, () => recoveryIsCurrent(current, recovery, abortRef));
       return;
     }
 
     store.replaceTaskSnapshot(task);
-    const toastKey = `${task.id}:${task.updatedAt ?? ''}:${task.status}:${task.error ?? ''}`;
-    const shouldAutoResume =
-      task.status === 'running' || (task.status === 'failed' && isRestartInterrupted(task.error));
-    if (shouldAutoResume && recoveryToastKeyRef.current !== toastKey) {
-      recoveryToastKeyRef.current = toastKey;
-      if (task.status === 'failed' && isRestartInterrupted(task.error)) {
-        log.warn('assistant.resume.interrupted', null, {
-          toast: '已恢复中断前快照，旧执行因服务重启已停止',
-        });
-      } else if (recoveryMode === 'latest') {
-        log.info('assistant.resume.latest', null, { toast: '已恢复最近的写卡助手任务' });
-      } else {
-        log.info('assistant.resume.reconnected', null, { toast: '写卡助手已恢复连接' });
-      }
-    }
-    if (shouldAutoResume) {
-      await resumeAssistantTask({
-        nextTaskId: task.id,
-        abortRef,
-        setIsStreaming,
-        ingestEvent: store.ingestEvent,
-      });
-    }
+    const shouldAutoResume = task.status === 'running' || (task.status === 'failed' && isRestartInterrupted(task.error));
+    if (!shouldAutoResume) return;
+    notifyRecovery(task, recoveryMode, recoveryToastKeyRef);
+    await resumeAssistantTask({ nextTaskId: task.id, abortRef, setIsStreaming, ingestEvent: store.ingestEvent });
   } finally {
     recoveringRef.current = false;
   }

@@ -131,27 +131,10 @@ function finish(task, emitFn, status, error = null) {
   endStream(task, emitFn);
 }
 
-/**
- * 跑一轮用户请求。userInput 为 null 表示恢复被重启打断的任务。
- */
-export async function runAgent(task, userInput, opts = {}) {
-  if (!task) throw new Error('runAgent: task is required');
-  const runId = opts.runId ?? randomUUID().slice(0, 8);
-  const emitFn = (evt) => taskStore.emit(task.id, { ...evt, runId });
-  if (task.status === 'cancelled') {
-    endStream(task, emitFn);
-    return;
-  }
-  const resumed = userInput == null;
-
-  taskStore.setExecutionActive(task.id, true);
+async function runAgentTurn(task, { input, resumed, userMessages, emitFn, runId }) {
   try {
-    appendUserMessages(task, [
-      ...(resumed ? [] : [{ id: opts.userMessageId, content: String(userInput) }]),
-      ...taskStore.takeUserMessages(task.id).map((content) => ({ content })),
-    ], emitFn);
+    appendUserMessages(task, userMessages, emitFn);
     const runStart = task.messages.length;
-    taskStore.setStatus(task.id, 'running', { error: null });
     emitFn({ type: SSE_EVENTS.TASK_SNAPSHOT, taskId: task.id, task: taskStore.buildTaskSnapshot(task) });
 
     const workspace = createWorkspace({ ...task.context, worldId: resolveWorkingWorldId(task) });
@@ -168,7 +151,7 @@ export async function runAgent(task, userInput, opts = {}) {
 
     log.info(`START  ${formatMeta({
       runId, taskId: task.id, resumed, msgs: messages.length, chars: summarizeMessages(messages).chars,
-      input: previewText(userInput ?? '', { limit: 120 }),
+      input: previewText(input ?? '', { limit: 120 }),
     })}`);
     const usageRef = {};
     const reply = String(await llm.completeWithTools(messages, tools, {
@@ -182,25 +165,46 @@ export async function runAgent(task, userInput, opts = {}) {
       afterReply: createAfterReply(task, runStart),
       signal: taskStore.getAbortSignal(task.id),
     }) ?? '').trim();
-    if (task.status === 'cancelled') {
-      endStream(task, emitFn);
-      return;
-    }
-    if (!reply) {
-      finish(task, emitFn, 'failed', '模型没有返回回复，可以重新发送或换个说法');
-      return;
-    }
+    if (task.status === 'cancelled') return null;
+    if (!reply) return '模型没有返回回复，可以重新发送或换个说法';
     await streamReply(task, reply, emitFn);
     log.info(`DONE  ${formatMeta({ runId, taskId: task.id, chars: reply.length, promptTokens: usageRef.prompt_tokens, completionTokens: usageRef.completion_tokens })}`);
-    finish(task, emitFn, 'completed');
+    return null;
   } catch (err) {
     if (isToolLoopCancelledError(err) && task.status === 'cancelled') {
       log.info(`CANCELLED  ${formatMeta({ runId, taskId: task.id })}`);
-      endStream(task, emitFn);
-      return;
+      return null;
     }
     log.error(`FAIL  ${formatMeta({ runId, taskId: task.id, error: err.message })}`);
-    finish(task, emitFn, 'failed', err.message || '未知错误');
+    return err.message || '未知错误';
+  }
+}
+
+/** 接收用户消息并处理运行期间的插话；userInput 为 null 时恢复旧任务。 */
+export async function runAgent(task, userInput, opts = {}) {
+  if (!task) throw new Error('runAgent: task is required');
+  const runId = opts.runId ?? randomUUID().slice(0, 8);
+  const emitFn = (evt) => taskStore.emit(task.id, { ...evt, runId });
+  if (task.status === 'cancelled') {
+    endStream(task, emitFn);
+    return;
+  }
+
+  taskStore.setExecutionActive(task.id, true);
+  try {
+    taskStore.setStatus(task.id, 'running', { error: null });
+    let userMessages = taskStore.takeUserMessages(task.id);
+    if (userInput != null) userMessages.push({ id: opts.userMessageId, content: String(userInput) });
+    let resumed = userInput == null;
+    let error;
+    do {
+      error = await runAgentTurn(task, { input: userMessages.at(-1)?.content, resumed, userMessages, emitFn, runId });
+      if (task.status === 'cancelled') break;
+      // 最后一次模型请求之后收到的消息来不及 steer；在发终态帧之前接着处理，不能留给下一次发送。
+      resumed = false;
+      userMessages = taskStore.takeUserMessages(task.id);
+    } while (userMessages.length > 0);
+    finish(task, emitFn, error ? 'failed' : 'completed', error);
   } finally {
     taskStore.setExecutionActive(task.id, false);
   }

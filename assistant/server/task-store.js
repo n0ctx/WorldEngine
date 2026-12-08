@@ -368,7 +368,7 @@ export function deleteTask(id) {
 export function appendMessage(id, msg) {
   const t = tasks.get(id);
   if (!t) return null;
-  const stamped = { id: msg?.id ?? `msg-${randomUUID().slice(0, 8)}`, ...msg };
+  const stamped = { ...msg, id: msg?.id ?? `msg-${randomUUID().slice(0, 8)}` };
   t.messages.push(stamped);
   touch(t);
   persist(t);
@@ -408,22 +408,24 @@ export function truncateFrom(taskId, messageId) {
   return dropped.length;
 }
 
-export function queueUserMessage(id, msg) {
+export function queueUserMessage(id, content, messageId) {
   const t = tasks.get(id);
-  if (!t) return;
-  t.pendingUserMessages.push(msg);
+  if (!t || typeof content !== 'string' || !content.trim()) return;
+  t.pendingUserMessages.push({ id: messageId, content });
   touch(t);
   persist(t);
 }
 
 export function takeUserMessages(id) {
   const t = tasks.get(id);
-  if (!t) return [];
+  if (!t?.pendingUserMessages.length) return [];
   const msgs = t.pendingUserMessages;
   t.pendingUserMessages = [];
   touch(t);
   persist(t);
-  return msgs;
+  // 兼容已落库的旧字符串队列。
+  return msgs.map((msg) => typeof msg === 'string' ? { content: msg } : msg)
+    .filter((msg) => typeof msg?.content === 'string' && msg.content.trim());
 }
 
 export function attachSse(taskId, res) {

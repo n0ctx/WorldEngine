@@ -23,8 +23,8 @@ export function appendUserMessages(task, messages, emitFn) {
 export function createBeforeTurn(task, contextGuard, emitFn) {
   return async (msgs, iter) => {
     const queued = taskStore.takeUserMessages(task.id);
-    appendUserMessages(task, queued.map((content) => ({ content })), emitFn);
-    msgs.push(...queued.map((content) => ({ role: 'user', content })));
+    appendUserMessages(task, queued, emitFn);
+    msgs.push(...queued.map(({ content }) => ({ role: 'user', content })));
     const ctxResult = await contextGuard(msgs, iter);
     // steer 注入后即使 context guard 未触发压缩，也必须返回（已被修改的）messages
     return ctxResult ?? (queued.length > 0 ? msgs : null);

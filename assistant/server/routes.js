@@ -86,19 +86,15 @@ router.post('/agent', async (req, res) => {
 
   let keepAlive = false;
   try {
-    if (task.status === 'running') {
+    if (task.status === 'running' && taskStore.isExecutionActive(task.id)) {
       if (resume) {
-        if (taskStore.isExecutionActive(task.id)) {
-          log.info(`/agent RESUME_ATTACH  ${formatMeta({ taskId: task.id })}`);
-          keepAlive = true;
-          return;
-        }
+        log.info(`/agent RESUME_ATTACH  ${formatMeta({ taskId: task.id })}`);
       } else {
-        taskStore.queueUserMessage(task.id, message);
+        taskStore.queueUserMessage(task.id, message, messageId);
         log.info(`/agent QUEUE  ${formatMeta({ taskId: task.id, queueSize: task.pendingUserMessages.length })}`);
-        keepAlive = true;
-        return;
       }
+      keepAlive = true;
+      return;
     }
     if (resume) {
       const canResume =

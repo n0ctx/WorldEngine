@@ -18,11 +18,16 @@ vi.mock('../../src/core/api/config.js', () => ({ getConfig: vi.fn() }));
 
 import AssistantPanel from '../../../assistant/client/AssistantPanel.jsx';
 import { useAssistantStore } from '../../../assistant/client/useAssistantStore.js';
-import { streamAgent } from '../../../assistant/client/api.js';
+import { fetchTask, resumeTask, streamAgent } from '../../../assistant/client/api.js';
 
 describe('AssistantPanel 抽屉', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    fetchTask.mockResolvedValue(null);
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    });
     streamAgent.mockResolvedValue(undefined);
     act(() => useAssistantStore.setState({ isOpen: false, messages: [], taskId: null, status: 'idle', error: null }));
   });
@@ -50,11 +55,37 @@ describe('AssistantPanel 抽屉', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('发送时先写入用户消息，再启动助手请求并清空输入框', async () => {
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      configurable: true,
-      value: vi.fn(),
+  it('第一轮的迟到恢复快照不能覆盖或中止正在发送的第二轮', async () => {
+    const oldTask = { id: 'task-1', status: 'completed', messages: [{ id: 'a1', role: 'assistant', content: '第一轮回复' }] };
+    let resolveSnapshot;
+    fetchTask.mockImplementation(() => new Promise((resolve) => { resolveSnapshot = resolve; }));
+    let finishSecond;
+    streamAgent.mockImplementation(() => new Promise((resolve) => { finishSecond = resolve; }));
+    act(() => useAssistantStore.setState({ isOpen: true, taskId: oldTask.id, status: oldTask.status, messages: oldTask.messages }));
+    render(<AssistantPanel />);
+
+    expect(fetchTask).toHaveBeenCalledWith(oldTask.id);
+    const input = screen.getByLabelText('给写卡助手的消息');
+    fireEvent.change(input, { target: { value: '第二轮问题' } });
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+    const second = streamAgent.mock.calls[0][0];
+    expect(second).toMatchObject({ taskId: oldTask.id, message: '第二轮问题' });
+
+    await act(async () => { resolveSnapshot({ ...oldTask, status: 'running' }); });
+    expect(second.signal.aborted).toBe(false);
+    expect(resumeTask).not.toHaveBeenCalled();
+    expect(screen.getByText('第二轮问题')).toBeInTheDocument();
+    await act(async () => {
+      second.onEvent({ type: 'delta', messageId: 'a2', delta: '第二轮回复' });
+      second.onEvent({ type: 'task_completed' });
+      second.onEvent({ done: true });
+      fetchTask.mockResolvedValue({ ...oldTask, messages: useAssistantStore.getState().messages });
+      finishSecond();
     });
+    expect(screen.getByText('第二轮回复')).toBeInTheDocument();
+  });
+
+  it('发送时先写入用户消息，再启动助手请求并清空输入框', async () => {
     render(<AssistantPanel />);
     act(() => useAssistantStore.getState().open());
 

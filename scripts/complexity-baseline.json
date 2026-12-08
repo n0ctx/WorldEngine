@@ -2,8 +2,6 @@
   "version": 1,
   "limit": 30,
   "functions": {
-    "assistant/client/AssistantPanel.jsx#AssistantPanel>useCallback~2": 33,
-    "assistant/client/AssistantPanel.jsx#recoverAssistantTask": 33,
     "assistant/client/useAssistantStore.js#ingestEvent>set": 36,
     "assistant/server/apply-proposal.js#applyProposal": 72,
     "assistant/server/proposal-entry-ops.js#normalizeEntryOp": 46,

@@ -66,12 +66,12 @@ test('appendMessage 自动盖 id，deleteMessage 与 truncateFrom 按 id 删除'
 
 test('queueUserMessage / takeUserMessages 取出后清空', () => {
   const t = freshTask();
-  taskStore.queueUserMessage(t.id, 'hello');
+  taskStore.queueUserMessage(t.id, 'hello', 'u1');
   taskStore.queueUserMessage(t.id, 'world');
   // 不存在 task 上 queue 不抛
   taskStore.queueUserMessage('nope', 'x');
   const taken = taskStore.takeUserMessages(t.id);
-  assert.deepEqual(taken, ['hello', 'world']);
+  assert.deepEqual(taken, [{ id: 'u1', content: 'hello' }, { id: undefined, content: 'world' }]);
   assert.deepEqual(taskStore.takeUserMessages(t.id), []);
   assert.deepEqual(taskStore.takeUserMessages('nope'), []);
 });

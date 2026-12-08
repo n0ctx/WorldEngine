@@ -41,11 +41,12 @@ async function getJSON(path) {
   return { status: res.status, json: ct.includes('application/json') ? await res.json() : null };
 }
 
-async function postSSE(path, body) {
+async function postSSE(path, body, onEvent) {
   const res = await fetch(`${base}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5000),
   });
   if (!res.body) return { status: res.status, events: [] };
   const reader = res.body.getReader();
@@ -61,7 +62,10 @@ async function postSSE(path, body) {
     for (const p of parts) {
       const line = p.replace(/^data: /, '').trim();
       if (!line) continue;
-      try { events.push(JSON.parse(line)); } catch { /* skip */ }
+      let event;
+      try { event = JSON.parse(line); } catch { continue; }
+      events.push(event);
+      onEvent?.(event);
     }
     // 早停：见到 done:true 就退出
     if (events.some((e) => e.done)) break;
@@ -161,19 +165,61 @@ test('POST /agent 创建新任务并通过 SSE 收到 task_created + done', asyn
 test('POST /agent 在 running 任务上仅入队', async () => {
   const t = taskStore.createTask({ context: {} });
   taskStore.setStatus(t.id, 'running');
+  taskStore.setExecutionActive(t.id, true);
   // 这个请求会进入 running 分支并保持长连接 → 我们手动 abort
   const ac = new AbortController();
   const promise = fetch(`${base}/agent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ taskId: t.id, message: 'pending msg' }),
+    body: JSON.stringify({ taskId: t.id, message: 'pending msg', messageId: 'u-pending' }),
     signal: ac.signal,
   }).then((res) => res.body?.getReader().read()).catch(() => null);
   // 给路由一点时间入队
   await new Promise((r) => setTimeout(r, 50));
   ac.abort();
   await promise;
-  assert.equal(t.pendingUserMessages.length, 1);
+  assert.deepEqual(t.pendingUserMessages, [{ id: 'u-pending', content: 'pending msg' }]);
+  taskStore.setExecutionActive(t.id, false);
+});
+
+test('POST /agent 第一轮等待模型时收到第二条消息，不关闭第二条消息的 SSE，直至回复', async () => {
+  process.env.MOCK_LLM_TOOL_TURNS_QUEUE = JSON.stringify([{ text: '答一', delayMs: 350 }, { text: '答二' }]);
+  let followUp;
+  try {
+    const first = await postSSE('/agent', { message: '问题一', messageId: 'u1' }, (event) => {
+      if (event.type === 'context_usage' && !followUp) {
+        followUp = postSSE('/agent', { taskId: event.taskId, message: '问题二', messageId: 'u2' });
+      }
+    });
+    assert.ok(followUp, '第一轮进入模型请求时应发送第二条');
+    const second = await followUp;
+    assert.equal(second.status, 200);
+    assert.deepEqual(first.events.filter((e) => e.type === 'delta').map((e) => e.delta), ['答一', '答二']);
+    assert.ok(second.events.some((e) => e.type === 'user_message' && e.messageId === 'u2'));
+    assert.ok(second.events.some((e) => e.type === 'delta' && e.delta === '答二'));
+    assert.equal(second.events.at(-1).done, true);
+    const taskId = first.events.find((e) => e.type === 'task_created').taskId;
+    const { json: { task } } = await getJSON(`/agent/${taskId}`);
+    assert.deepEqual(task.messages.filter((m) => m.role === 'user').map((m) => m.id), ['u1', 'u2']);
+    assert.deepEqual(task.pendingUserMessages, []);
+  } finally {
+    delete process.env.MOCK_LLM_TOOL_TURNS_QUEUE;
+  }
+});
+
+test('POST /agent 对重启后未执行的 running 任务发送新消息会启动执行', async () => {
+  process.env.MOCK_LLM_COMPLETE = '继续完成';
+  const task = taskStore.createTask({ context: {} });
+  taskStore.appendMessage(task.id, { id: 'u1', role: 'user', content: '上次的问题' });
+  taskStore.setStatus(task.id, 'running');
+  try {
+    const result = await postSSE('/agent', { taskId: task.id, messageId: 'u2', message: '重新继续' });
+    assert.ok(result.events.some((e) => e.type === 'delta' && e.delta === '继续完成'));
+    assert.equal(task.status, 'completed');
+    assert.equal(task.messages.at(-2).id, 'u2');
+  } finally {
+    delete process.env.MOCK_LLM_COMPLETE;
+  }
 });
 
 test('POST /agent 在 failed / completed 上继续对话会转 running 并继续流式', async () => {

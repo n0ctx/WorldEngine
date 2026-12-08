@@ -177,6 +177,27 @@ test('回复推送途中库里已是完整回复：此时进程退出，重启�
   assert.equal(task.messages.at(-1).content, reply);
 });
 
+test('第一轮回复推送中收到第二条消息：同一连接继续生成第二轮，不留在队列里', async () => {
+  const task = taskStore.createTask({ context: {} });
+  process.env.MOCK_LLM_TOOL_TURNS_QUEUE = JSON.stringify(['第一轮回复', '第二轮回复']);
+  let queued = false;
+  onDelta(task.id, () => {
+    if (queued) return;
+    queued = true;
+    taskStore.queueUserMessage(task.id, '第二条消息', 'u2');
+  });
+
+  await runAgent(task, '第一条消息', { userMessageId: 'u1' });
+
+  assert.deepEqual(task.messages.map((m) => [m.role, m.content]), [
+    ['user', '第一条消息'], ['assistant', '第一轮回复'],
+    ['user', '第二条消息'], ['assistant', '第二轮回复'],
+  ]);
+  assert.equal(task.messages[2].id, 'u2');
+  assert.deepEqual(task.pendingUserMessages, []);
+  assert.equal(task.status, 'completed');
+});
+
 test('回复推送途中取消：只留已推给面板的部分', async () => {
   const task = taskStore.createTask({ context: {} });
   process.env.MOCK_LLM_COMPLETE = '潮'.repeat(200);
