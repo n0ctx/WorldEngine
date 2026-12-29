@@ -117,8 +117,8 @@ async function loadPromptContext(ctx) {
  * 两种模式共用的历史起点：上下文视图、长期召回的候选范围，以及给模型看的全部消息（去掉思考过程）。
  * @returns {Promise<{ promptContext:object, storySummary:string, recallScope:object, uncompressedMessages:Array }>}
  */
-export async function loadHistoryBase(sessionId) {
-  const ctx = loadSessionContext(sessionId);
+export async function loadHistoryBase(sessionId, prefix) {
+  const ctx = loadSessionContext(sessionId, prefix);
   const promptContext = await loadPromptContext(ctx);
   return {
     promptContext,

@@ -354,7 +354,7 @@ export async function buildPrompt(sessionId, options = {}) {
   log.info(`┌─ buildPrompt  session=${sid}  char="${character.name}"  world="${world.name}"`);
 
   const config = getConfig();
-  const { promptContext, recallScope, storySummary, uncompressedMessages } = await loadHistoryBase(sessionId);
+  const { promptContext, recallScope, storySummary, uncompressedMessages } = await loadHistoryBase(sessionId, options.prefix);
 
   const context = await buildChatSystemPrompt(
     sessionId, character, world, config, { ...options, recallScope, storySummary, uncompressedMessages },
@@ -445,7 +445,7 @@ export async function buildWritingPrompt(sessionId, options = {}) {
   const personaName = persona?.name || '';
   const tv = writingTemplateVars(world, persona);
 
-  const { promptContext, recallScope, storySummary, uncompressedMessages } = await loadHistoryBase(sessionId);
+  const { promptContext, recallScope, storySummary, uncompressedMessages } = await loadHistoryBase(sessionId, options.prefix);
 
   log.info(`┌─ buildWritingPrompt  session=${sid}  world="${world.name}"`);
 

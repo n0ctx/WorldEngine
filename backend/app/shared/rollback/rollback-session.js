@@ -49,7 +49,7 @@ export async function rollbackSession(mode, sessionId, { cleanup, truncate }, { 
 }
 
 // 只改数据库，供临时视图和版本提交复用；不清理文件，不等待异步任务。
-export function rewindStory(mode, sessionId, { truncate, redoLatestRound = false } = {}) {
+export function rewindStory(mode, sessionId, { truncate, redoLatestRound = false, prefix } = {}) {
   const log = mode.log;
   const sid = sessionId.slice(0, 8);
   return withSessionStateTransaction(() => {
@@ -57,7 +57,7 @@ export function rewindStory(mode, sessionId, { truncate, redoLatestRound = false
 
     // 只保留已完成的轮次：末尾是用户消息（重生成 / 编辑）时该轮待重做，末尾是 AI 回复（删除消息后）时各轮都完整；
     // redoLatestRound 时末尾即使是 AI 回复也算最后一轮待重做
-    const remaining = mode.session.getMessages(sessionId, ALL_MESSAGES_LIMIT, 0);
+    const remaining = prefix ?? mode.session.getMessages(sessionId, ALL_MESSAGES_LIMIT, 0);
     const roundCount = remaining.filter((message) => message.role === 'user').length;
     const keptRounds = !redoLatestRound && remaining.at(-1)?.role === 'assistant'
       ? roundCount

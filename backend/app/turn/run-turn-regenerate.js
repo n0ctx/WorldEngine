@@ -17,12 +17,14 @@ export async function runTurnRegenerate({ mode, sessionId, afterMessageId, ...io
   if (index === messages.length - 1 && !getRegenerationOriginals(sessionId, mode.id)) return runTurnStream({ mode, sessionId, ...io });
 
   const truncate = () => mode.session.deleteMessagesAfter(afterMessageId);
+  const prefix = messages.slice(0, index + 1);
+  const rewind = () => rewindStory(mode, sessionId, { truncate, prefix });
   const candidate = {
-    messages: messages.slice(0, index + 1),
+    messages: prefix,
     async prepare(options) {
       return inStoryView(sessionId, async () => {
-        rewindStory(mode, sessionId, { truncate });
-        const prompt = await buildTurnContext(mode.id, sessionId, options);
+        rewind();
+        const prompt = await buildTurnContext(mode.id, sessionId, { ...options, prefix });
         candidate.keywords = getKeywordActiveState(sessionId);
         candidate.context = getContextState(sessionId);
         return prompt;
@@ -36,7 +38,7 @@ export async function runTurnRegenerate({ mode, sessionId, afterMessageId, ...io
         if (getRegenerationTail(sessionId, afterMessageId) !== messages.at(-1).id) {
           throw new Error('故事已变更，未替换原文');
         }
-        rewindStory(mode, sessionId, { truncate });
+        rewind();
         setKeywordActiveState(sessionId, candidate.keywords);
         saveContextState(sessionId, candidate.context);
         const assistant = mode.session.createMessage(data);

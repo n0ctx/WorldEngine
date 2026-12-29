@@ -33,7 +33,7 @@ export function resolveShortTermBudget(config, session) {
  * @returns {null | { sessionId, session, messages, units, blocks, view, protectedSet, state, budget, latestRound, indexRows }}
  *   messages：库里的消息行（原始正文）；units：按轮切好的单元
  */
-export function loadSessionContext(sessionId) {
+export function loadSessionContext(sessionId, prefix) {
   const session = getSessionById(sessionId);
   if (!session) return null;
   const indexRows = getTurnIndexRows(sessionId);
@@ -41,7 +41,7 @@ export function loadSessionContext(sessionId) {
   const chapterMessageSize = session.mode === 'writing'
     ? resolveChapterMessageSize(getEffectiveChapterTurnSize('writing'))
     : null;
-  const messages = getMessagesBySessionId(sessionId, null, 0);
+  const messages = prefix ?? getMessagesBySessionId(sessionId, null, 0);
   const units = buildRoundUnits(messages, { scenes, chapterMessageSize, toPromptMessage });
   const blocks = listContextBlocks(sessionId);
   const view = resolveView(blocks, units);
