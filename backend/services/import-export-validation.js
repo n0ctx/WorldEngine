@@ -1,11 +1,10 @@
-import { MAX_ATTACHMENT_SIZE_MB } from '../utils/constants.js';
+import { MAX_ATTACHMENT_SIZE_MB, MAX_CARD_PAYLOAD_BYTES } from '../../shared/runtime-constants.mjs';
 import {
   EXPORT_FORMAT_CHARACTER,
   EXPORT_FORMAT_PERSONA,
   EXPORT_FORMAT_WORLD,
 } from './import-export-constants.js';
 
-const MAX_CARD_PAYLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_CARD_ARRAY_ITEMS = 500;
 const MAX_TEXT_FIELD_LENGTH = 100000;
 const MAX_NAME_LENGTH = 200;
@@ -173,6 +172,16 @@ export function validatePersonaImportPayload(data) {
   assertOptionalString(data.persona.avatar_path, 'persona.avatar_path', MAX_TEXT_FIELD_LENGTH);
   assertAvatarPayload(data.persona.avatar_base64, data.persona.avatar_mime, 'persona');
   assertStateValues(data.persona_state_values ?? [], 'persona_state_values');
+}
+
+export function migrationImportWarning(worlds) {
+  for (const [index, card] of worlds.entries()) {
+    try {
+      validateWorldImportPayload(card);
+    } catch (err) {
+      return `第 ${index + 1} 张世界卡：${err.message}`;
+    }
+  }
 }
 
 export function validateWorldImportPayload(data) {

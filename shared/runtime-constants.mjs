@@ -1,6 +1,10 @@
 // 前后端共享的运行时常量：避免双端 desync。
 // 仅放需要前端 + 后端两侧都消费的值；后端独占常量留在 backend/utils/constants.js。
 
+// ---- JSON 请求和导入卡（按紧凑 JSON 的 UTF-8 字节数计算） ----
+export const MAX_JSON_BODY_BYTES = 20 * 1024 * 1024;
+export const MAX_CARD_PAYLOAD_BYTES = 8 * 1024 * 1024;
+
 // ---- 附件 ----
 export const MAX_ATTACHMENTS_PER_MESSAGE = 3;
 export const MAX_ATTACHMENT_SIZE_MB = 5;

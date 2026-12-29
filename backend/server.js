@@ -1,4 +1,5 @@
 import express from 'express';
+import { MAX_JSON_BODY_BYTES } from '../shared/runtime-constants.mjs';
 import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -117,7 +118,7 @@ export function createApp() {
       callback(null, isAllowedOrigin(origin));
     },
   }));
-  app.use(express.json({ limit: '20mb' }));
+  app.use(express.json({ limit: MAX_JSON_BODY_BYTES }));
 
   // HTTP 请求日志中间件（仅 /api/，跳过静态文件）
   app.use((req, res, next) => {

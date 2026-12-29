@@ -15,6 +15,17 @@ function migrationSummary({ worlds, global_settings: settings }) {
   return `迁移导入成功，${scope}，共创建 ${worlds?.length ?? 0} 个世界`;
 }
 
+async function exportMigrationMessage() {
+  try {
+    const warning = await downloadMigration();
+    return warning
+      ? { type: 'err', text: `已下载迁移包，但${warning}` }
+      : { type: 'ok', text: '迁移包导出成功' };
+  } catch (e) {
+    return { type: 'err', text: `导出失败：${e.message}` };
+  }
+}
+
 function settingsFileMode(data) {
   if (data?.format !== 'worldengine-global-settings-v1') {
     throw new Error('请选择全局设置文件（.weglobal.json）');
@@ -110,14 +121,8 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
   async function handleMigrationExport() {
     setMigrationExporting(true);
     setMigrationMessage(null);
-    try {
-      await downloadMigration();
-      setMigrationMessage({ type: 'ok', text: '迁移包导出成功' });
-    } catch (e) {
-      setMigrationMessage({ type: 'err', text: `导出失败：${e.message}` });
-    } finally {
-      setMigrationExporting(false);
-    }
+    setMigrationMessage(await exportMigrationMessage());
+    setMigrationExporting(false);
   }
 
   function handleMigrationFileChange(e) {

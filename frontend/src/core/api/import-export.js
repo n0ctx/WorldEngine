@@ -1,3 +1,4 @@
+import { MAX_CARD_PAYLOAD_BYTES, MAX_JSON_BODY_BYTES } from '../../../../shared/runtime-constants.mjs';
 import { request } from './request.js';
 import { SETTINGS_MODE } from '../constants/settings';
 
@@ -116,29 +117,41 @@ export function importGlobalSettings(data) {
   });
 }
 
-/**
- * 全量迁移导出，返回 JSON 数据对象
- */
-function exportMigration() {
-  return request(`${BASE}/migration/export`);
+function migrationWarning(reason) {
+  return `当前版本无法导入此迁移包：${reason}。如需完整备份，请退出应用后复制整个应用数据目录。`;
+}
+
+// 导入时重新序列化，不按带缩进的下载文件大小判断。
+function migrationSizeWarning(body, worlds) {
+  const encoder = new TextEncoder();
+  // 明显超限的文件无需再分配一份 UTF-8 缓冲区。
+  const bytes = body.length > MAX_JSON_BODY_BYTES ? Infinity : encoder.encode(body).byteLength;
+  if (bytes > MAX_JSON_BODY_BYTES) return migrationWarning('迁移包过大');
+  if (bytes <= MAX_CARD_PAYLOAD_BYTES || !Array.isArray(worlds)) return;
+  for (const card of worlds) {
+    if (encoder.encode(JSON.stringify(card)).byteLength > MAX_CARD_PAYLOAD_BYTES) {
+      return migrationWarning('世界卡过大');
+    }
+  }
 }
 
 /**
  * 下载全量迁移包为 .wemigration.json 文件
  */
 export async function downloadMigration() {
-  const data = await exportMigration();
+  const { import_warning, ...data } = await request(`${BASE}/migration/export?checkImport=1`);
   downloadJson(data, `worldengine-migration-${new Date().toISOString().slice(0, 10)}.wemigration.json`);
+  return import_warning ? migrationWarning(import_warning) : migrationSizeWarning(JSON.stringify(data));
 }
 
 /**
  * 全量迁移导入
  */
-export function importMigration(data) {
-  return request(`${BASE}/migration/import`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export async function importMigration(data) {
+  const body = JSON.stringify(data);
+  const warning = migrationSizeWarning(body, data?.worlds);
+  if (warning) throw new Error(warning);
+  return request(`${BASE}/migration/import`, { method: 'POST', body });
 }
 
 /**

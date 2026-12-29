@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { migrationImportWarning } from '../services/import-export-validation.js';
 import { exportCharacter, importCharacter, exportWorld, importWorld, exportPersona, exportPersonaById, importPersona, exportGlobalSettings, importGlobalSettings, exportMigration, importMigration } from '../services/import-export.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
 
@@ -138,7 +139,9 @@ router.post('/global-settings/import', (req, res) => {
 // GET /api/migration/export — 全量迁移导出
 router.get('/migration/export', (req, res) => {
   try {
-    res.json(exportMigration());
+    const data = exportMigration();
+    if (req.query.checkImport === '1') data.import_warning = migrationImportWarning(data.worlds);
+    res.json(data);
   } catch (err) {
     sendFailure(req, res, err, { tag: 'EXPORT MIGRATION', failMessage: '导出失败' });
   }
