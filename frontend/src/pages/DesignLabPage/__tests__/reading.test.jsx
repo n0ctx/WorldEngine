@@ -21,7 +21,7 @@ it('keeps local edits while switching scenes and comparing production components
   click('拿起船票，准备询问艾琳');
   click('沉浸预览');
   expect(screen.getByLabelText('下一步行动')).toHaveValue('我把船票递给艾琳，等她开口。');
-  click('返回实验室');
+  click(/返回实验室/);
   click('对照现状');
   click('人物');
   expect(container.querySelector('.we-edit-form-stack')).toBeInTheDocument();

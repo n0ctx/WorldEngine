@@ -95,10 +95,10 @@ function Current({ page }) {
     character={{ name: cast[0].name }} persona={{ name: '玩家' }} onEdit={noop} onRegenerate={noop} onEditAssistant={noop} onDelete={noop} />)}</div>;
 }
 
-export default function ReadingTab() {
+export default function ReadingTab({ startImmersive = false }) {
   const [page, open] = useState('书架');
   const [compare, toggle] = useState(false);
-  const [immersive, immerse] = useState(() => window.location.hash === '#harbor');
+  const [immersive, immerse] = useState(startImmersive);
   const modal = useRef(null);
   useEffect(() => {
     const element = modal.current;
@@ -111,7 +111,7 @@ export default function ReadingTab() {
   }, [immersive]);
   return <dialog ref={modal} className="we-sketch-review" data-compare={compare} data-immersive={immersive} onCancel={() => immerse(false)} aria-label="雾港体验样稿">
     <div className="we-design-lab__chips">
-      <button className="we-design-lab__chip" onClick={() => { toggle(false); immerse(!immersive); }}>{immersive ? '返回实验室' : '沉浸预览'}</button>
+      <button className="we-design-lab__chip" onClick={() => { toggle(false); immerse(!immersive); }}>{immersive ? '雾港 II · 返回实验室' : '沉浸预览'}</button>
       {!immersive && ['书架', '试读', '人物'].map(key => <button className="we-design-lab__chip" key={key} aria-pressed={key === page} onClick={() => open(key)}>{key}</button>)}
       {!immersive && <button className="we-design-lab__chip" aria-pressed={compare} onClick={() => toggle(!compare)}>对照现状</button>}
     </div>

@@ -50,6 +50,25 @@ describe('DesignLabPage', () => {
     }
   });
 
+  it.each(['/dev/design?preview=harbor', '/dev/design#reading'])('打开 %s 后可直达沉浸版', async (entry) => {
+    const url = window.location.href;
+    try {
+      window.history.replaceState(null, '', entry);
+      render(<MemoryRouter><DesignLabPage /></MemoryRouter>);
+      if (entry.endsWith('#reading')) {
+        expect(screen.getByRole('button', { name: '沉浸预览' })).toBeVisible();
+        window.history.replaceState(null, '', '/dev/design#harbor');
+        fireEvent(window, new HashChangeEvent('hashchange'));
+      }
+      expect(await screen.findByRole('button', { name: '雾港 II · 返回实验室' })).toBeVisible();
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-immersive', 'true');
+      fireEvent.click(screen.getByRole('button', { name: /走进档案室/ }));
+      expect(screen.getByText('拉开身后的柜门')).toBeVisible();
+    } finally {
+      window.history.replaceState(null, '', url);
+    }
+  });
+
   it('可切到「视觉」分页', async () => {
     render(<MemoryRouter><DesignLabPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: '视觉' }));
