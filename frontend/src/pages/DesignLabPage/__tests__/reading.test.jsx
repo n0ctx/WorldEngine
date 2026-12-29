@@ -1,0 +1,32 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { expect, it } from 'vitest';
+import ReadingTab from '../sketch/ReadingTab.jsx';
+
+it('keeps local edits while switching scenes and comparing production components', () => {
+  const { container } = render(<MemoryRouter><ReadingTab /></MemoryRouter>);
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  click('对照现状');
+  expect(container.querySelector('.we-worlds-grid')).toBeInTheDocument();
+  click(/继续阅读/);
+  expect(container.querySelectorAll('.we-message-row')).toHaveLength(3);
+  click(/我走到她身旁/);
+  fireEvent.change(screen.getByLabelText('修改段落'), { target: { value: '我打开了柜门。' } });
+  click(/雨已经停了/);
+  expect(screen.getByLabelText('修改段落')).toHaveValue('我打开了柜门。');
+  click('完成');
+  fireEvent.change(screen.getByLabelText('下一步行动'), { target: { value: '我取出信封。' } });
+  click('写入');
+  click('人物');
+  expect(container.querySelector('.we-edit-form-stack')).toBeInTheDocument();
+  const field = container.querySelector('#story');
+  fireEvent.change(field, { target: { value: '她留着那封信。' } });
+  click('维克多');
+  expect(field.value).toContain('乘客');
+  click('艾琳·霍尔');
+  expect(field.value).toBe('她留着那封信。');
+  click('对照现状');
+  click('试读');
+  expect(screen.getByText('我打开了柜门。')).toBeVisible();
+  expect(screen.getByText('我取出信封。')).toBeVisible();
+});

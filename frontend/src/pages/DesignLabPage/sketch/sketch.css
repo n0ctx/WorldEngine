@@ -3,6 +3,8 @@
  * 动效出样可以覆写动效包的 CSS 变量、引用它们的 keyframes（如 signal.css 的 --sig-* / we-signal-*，或 liquid.css 的 --ink-*）；
  * 视觉出样可以在 .we-sketch-* 上重新声明 token，只作用于出样一侧。 */
 
+@import './reading.css';
+
 .we-sketch-compare {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
