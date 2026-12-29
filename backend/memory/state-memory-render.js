@@ -286,104 +286,38 @@ function buildCharacterHeader(entity, presenceIds) {
 // story_state：角色区块（带预算裁剪）
 // ============================
 
-function makeFragment(bucket, state, rawText, applyFn) {
-  return {
-    bucket,
-    costFn: () => (state._headerCharged ? 0 : countTokens(state.header)) + countTokens(rawText),
-    apply: () => {
-      state._headerCharged = true;
-      applyFn();
-    },
+/** 身份、颜值、说话方式固定保留；可选字段在实际渲染时才写入。 */
+function buildCharacterState(entity, ctx, fragments, profileOnly = false) {
+  const id = entity.entity_id;
+  const { profile, dynamic } = ctx.details[id] || { profile: {}, dynamic: {} };
+  const active = ctx.activeProfileKeys(entity.type);
+  const identity = buildIdentityParts(profile, active, ctx.worldDate);
+  const appearance = buildAppearanceParts(profile, active);
+  const personality = buildPersonalityParts(profile, active);
+  const state = {
+    header: profileOnly ? `【${entity.name}】` : buildCharacterHeader(entity, ctx.presenceIds),
+    identityCore: identity.core,
+    appearanceAttractiveness: appearance.attractiveness,
+    speechText: personality.speech,
   };
-}
-
-/** 无 header 概念的简单片段（整块实体行、关系行、事项行）：按 text 自身 token 数计费。 */
-function makeSimpleFragment(bucket, text, apply) {
-  return { bucket, costFn: () => countTokens(text), apply };
-}
-
-/** text 非空时才生成片段，避免调用方逐个写 if 判断。 */
-function addOptionalFragment(fragments, bucket, state, text, setter) {
-  if (!text) return;
-  fragments.push(makeFragment(bucket, state, text, setter));
-}
-
-/** 批量注册可选片段：entries 为 [text, state 字段名] 数组，命中时把 text 写进 state[key]。 */
-function addOptionalFragments(fragments, bucket, state, entries) {
-  for (const [text, key] of entries) {
-    addOptionalFragment(fragments, bucket, state, text, () => { state[key] = text; });
-  }
-}
-
-/** 档案相关片段：按身份/外貌/性格/经历拆成多条可裁剪片段。 */
-function buildProfileFragments(entity, ctx, state, bucket, fragments) {
-  const details = ctx.details[entity.entity_id] || { profile: {}, dynamic: {} };
-  const activeKeys = ctx.activeProfileKeys(entity.type);
-  const requiredParts = [];
-
-  const identity = buildIdentityParts(details.profile, activeKeys, ctx.worldDate);
-  state.identityCore = identity.core;
-  if (identity.core) requiredParts.push(identity.core);
-  addOptionalFragments(fragments, bucket, state, [
-    [identity.origin, 'identityOrigin'],
-    [identity.social, 'identitySocial'],
-  ]);
-
-  const appearance = buildAppearanceParts(details.profile, activeKeys);
-  // 颜值锁定了角色的长相基调，和身份核心一样不随预算裁掉
-  state.appearanceAttractiveness = appearance.attractiveness;
-  if (appearance.attractiveness) requiredParts.push(appearance.attractiveness);
-  addOptionalFragments(fragments, bucket, state, [
-    [appearance.core, 'appearanceCore'],
-    [appearance.features, 'appearanceFeatures'],
-    [appearance.body, 'appearanceBody'],
-  ]);
-
-  const personality = buildPersonalityParts(details.profile, activeKeys);
-  state.speechText = personality.speech;
-  if (personality.speech) requiredParts.push(personality.speech);
-  addOptionalFragments(fragments, bucket, state, [
-    [personality.traits, 'traitsText'],
-    [personality.habits, 'habitsText'],
-  ]);
-
-  const background = buildBackgroundText(details.profile, activeKeys);
-  addOptionalFragment(fragments, bucket, state, background, () => { state.backgroundText = background; });
-
-  return requiredParts;
-}
-
-/** 穿着、所属/持有、现状、用户字段。 */
-function buildCommonFragments(entity, ctx, state, bucket, fragments) {
-  const details = ctx.details[entity.entity_id] || { profile: {}, dynamic: {} };
-  const activeKeys = ctx.activeProfileKeys(entity.type);
-
-  const outfit = buildOutfitText(details.profile, activeKeys);
-  addOptionalFragment(fragments, bucket, state, outfit, () => { state.outfitText = outfit; });
-
-  const relationsForEntity = ctx.relations.filter((r) => r.subject_id === entity.entity_id || r.object_id === entity.entity_id);
-  const affiliation = buildAffiliationText(entity.entity_id, relationsForEntity, ctx.nameOf);
-  addOptionalFragment(fragments, bucket, state, affiliation, () => { state.affiliationText = affiliation; });
-
-  const status = buildStatusText(details.dynamic);
-  addOptionalFragment(fragments, 3, state, status, () => { state.statusText = status; });
-
-  const fieldsText = buildFieldsText(ctx.fieldValues[entity.entity_id] || {}, ctx.userFields);
-  addOptionalFragment(fragments, 3, state, fieldsText, () => { state.fieldsText = fieldsText; });
-}
-
-/** 角色区块的初始状态：所在优先级桶（在场→1，否则→2）与空白 state/fragments。 */
-function initCharacterState(entity, ctx) {
-  const bucket = ctx.presenceIds.has(entity.entity_id) ? 1 : 2;
-  const state = { header: buildCharacterHeader(entity, ctx.presenceIds), _headerCharged: false };
-  return { bucket, state, fragments: [] };
-}
-
-function buildCharacterState(entity, ctx) {
-  const { bucket, state, fragments } = initCharacterState(entity, ctx);
-  const requiredParts = buildProfileFragments(entity, ctx, state, bucket, fragments);
-  buildCommonFragments(entity, ctx, state, bucket, fragments);
-  return { state, requiredText: requiredParts.join('\n'), fragments };
+  const bucket = ctx.presenceIds?.has(id) ? 1 : 2;
+  const add = (key, text, priority = bucket) => {
+    if (text) fragments.push({ bucket: priority, state, key, text, cue: priority === 3 ? text : '' });
+  };
+  add('identityOrigin', identity.origin);
+  add('identitySocial', identity.social);
+  add('appearanceCore', appearance.core);
+  add('appearanceFeatures', appearance.features);
+  add('appearanceBody', appearance.body);
+  add('traitsText', personality.traits);
+  add('habitsText', personality.habits);
+  add('backgroundText', buildBackgroundText(profile, active));
+  add('outfitText', buildOutfitText(profile, active));
+  if (profileOnly) return state;
+  add('affiliationText', buildAffiliationText(id, ctx.relations, ctx.nameOf));
+  add('statusText', buildStatusText(dynamic), 3);
+  add('fieldsText', buildFieldsText(ctx.fieldValues[id] || {}, ctx.userFields), 3);
+  return state;
 }
 
 function finalizeCharacterBlock(state) {
@@ -429,7 +363,7 @@ function buildRelationLines(relations, nameOf) {
       const subject = nameOf(r.subject_id);
       const object = r.object_id ? nameOf(r.object_id) : (r.object_value ?? '');
       if (!subject || !object) return null;
-      return `关系：${subject} —${r.predicate}→ ${object}`;
+      return { bucket: 4, text: `关系：${subject} —${r.predicate}→ ${object}`, cue: `${r.predicate} ${object}` };
     })
     .filter(Boolean);
 }
@@ -442,7 +376,10 @@ function buildThreadLines(threads, nameOf, sessionId) {
     const source = verifiedEvidence.has(t.thread_id)
       ? `，原文依据「${t.evidence_quote}」`
       : '';
-    return `进行中：［${t.kind}］${t.content}（${participants.join('、')}，第 ${t.opened_round} 轮起${deadline}${source}）`;
+    return {
+      bucket: 5, cue: t.content,
+      text: `进行中：［${t.kind}］${t.content}（${participants.join('、')}，第 ${t.opened_round} 轮起${deadline}${source}）`,
+    };
   });
 }
 
@@ -488,11 +425,130 @@ function buildRenderContext(sessionId, { worldId, selectedIds, worldProfile, nam
   };
 }
 
-/**
- * 渲染注入主模型的 `<story_state>` 段。世界时间/地点/玩家位置与穿着不受预算裁剪；
- * 其余内容按优先级放入 budget（token 数）以内，超出时从末尾裁掉；角色的身份组核心字段
- * （性别/年龄/种族/职业）和说话方式永远保留。无任何内容时返回空串。
- */
+/** 仍按原始片段计费：同一角色的标题仅收一次。首轮保留旧策略的前缀，重排时可跳过长片段。 */
+function packFragments(fragments, remaining, skipOversized = false) {
+  const packed = [];
+  const charged = new Set();
+  for (const fragment of fragments) {
+    const { state, text } = fragment;
+    const header = state && !state.required && !charged.has(state) ? state.header : '';
+    const cost = countTokens(header) + countTokens(text);
+    if (cost > remaining) {
+      if (skipOversized) continue;
+      break;
+    }
+    remaining -= cost;
+    charged.add(state);
+    packed.push(fragment);
+  }
+  return packed;
+}
+
+// 只匹配本轮具体词，不拿参与者名单、核验引文、上一轮正文或常用写作指令当线索。
+const GENERIC_WORDS = new Set((
+  '继续 续写 接着 然后 开始 现在 这里 那里 这个 那个 什么 怎么 为什么 自己 他们 她们 我们 你们 ' +
+  '已经 还是 不要 不能 需要 可以 应该 一下 一个 看到 看着 说话 动作 对话 描写 人物 角色 关系 ' +
+  '保持 节奏 情节 剧情 故事 发展 推进 细节 场景 心理 内心 视角 第一人称 第三人称 章节 下章 写下 一章 ' +
+  '写下去 一段 重复 前文 上文 对白 回答 反应 聚焦 选择 哪儿 哪里 没有 只是 依然 如何 转身 走进 伏笔 人称 写作 风格 语气 语言 叙事 展开 自然 内容 表现'
+).split(' '));
+
+// 长篇粘贴只取首尾线索，限制分词及反复试排的成本。
+const wordSegmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+const CUE_WINDOW = 512;
+const MAX_TRIALS = 16;
+
+function turnWords(userMessage) {
+  const words = new Set();
+  const cue = userMessage.length > 2 * CUE_WINDOW
+    ? userMessage.slice(0, CUE_WINDOW) + '\n' + userMessage.slice(-CUE_WINDOW)
+    : userMessage;
+  let previous = '';
+  for (const { segment, isWordLike } of wordSegmenter.segment(cue)) {
+    // 分词器会把「密信」「玉玺」这类物名拆成单字；只拼相邻实字，不跨标点或虚词。
+    const single = /^\p{Script=Han}$/u.test(segment) && !/[我你他她它的了着是有在给让把说问要写请呢吗吧]/u.test(segment);
+    const word = single ? previous + segment : segment;
+    previous = single ? segment : '';
+    if (isWordLike && word.length >= 2 && !GENERIC_WORDS.has(word)) words.add(word);
+  }
+  return [...words];
+}
+
+function rankByCue(fragments, userMessage) {
+  const words = turnWords(userMessage);
+  const scores = new Map();
+  for (const fragment of fragments) {
+    if (!fragment.cue) continue;
+    const hits = words.filter((word) => fragment.cue.includes(word));
+    if (hits.length) scores.set(fragment, hits.length);
+  }
+  return scores;
+}
+
+/** 同一份快照可反复试排，按原始顺序输出，不重复查询状态或核验依据。 */
+class StoryStateDraft {
+  characters = new Map();
+  fragments = [];
+
+  constructor(headerText, playerLine, selectedIds) {
+    this.headerText = headerText;
+    this.playerLine = playerLine;
+    this.selectedIds = selectedIds;
+  }
+
+  render(packed) {
+    const { fragments, characters, headerText, playerLine, selectedIds } = this;
+    const included = new Set(packed);
+    const output = new Map();
+    const lines = [];
+    let hint = STORY_STATE_HINT;
+    for (const fragment of fragments) {
+      const { state, key, text, entityId, bucket } = fragment;
+      if (state) state[key] = included.has(fragment) ? text : '';
+      else if (included.has(fragment)) {
+        if (entityId) output.set(entityId, text);
+        else lines.push(text);
+        if (bucket === 5) hint = STORY_STATE_HINT + THREAD_HINT;
+      }
+    }
+    for (const [id, state] of characters) output.set(id, finalizeCharacterBlock(state));
+    const body = [headerText, playerLine, ...selectedIds.map((id) => output.get(id)), ...lines]
+      .filter(Boolean).join('\n');
+    return body ? `<story_state hint="${hint}">\n${body}\n</story_state>` : '';
+  }
+
+  /** 旧前缀的完整渲染就是上限，包含首条事项引入的提示、字段标签与换行。 */
+  fit(remaining, userMessage) {
+    const { fragments } = this;
+    const prefix = packFragments(fragments, remaining);
+    const original = this.render(prefix);
+    if (!userMessage || !prefix.length || prefix.length === fragments.length) return original;
+    const scores = rankByCue(fragments, userMessage);
+    if (!fragments.slice(prefix.length).some((f) => scores.has(f))) return original;
+
+    const ranked = [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a));
+    const ceiling = countTokens(original);
+    const priority = [];
+    for (const candidate of ranked.slice(0, MAX_TRIALS)) {
+      const trial = [...priority, candidate];
+      if (packFragments(trial, remaining).length === trial.length && countTokens(this.render(trial)) <= ceiling) {
+        priority.push(candidate);
+      }
+    }
+    if (!priority.some((f) => !prefix.includes(f))) return original;
+    const packed = packFragments([...priority, ...prefix.filter((f) => !priority.includes(f))], remaining, true);
+    // 片段只增不减；二分找能容纳的最长前缀，避免逐条重算整个输出。
+    let low = priority.length;
+    let high = packed.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (countTokens(this.render(packed.slice(0, mid))) <= ceiling) low = mid;
+      else high = mid - 1;
+    }
+    return this.render(packed.slice(0, low));
+  }
+}
+
+/** 世界时间地点、玩家行与角色身份核心、颜值、说话方式始终保留。 */
 export function renderStoryState(sessionId, opts = {}) {
   const { worldId, userMessage, lastAssistant, budget = DEFAULT_STORY_STATE_BUDGET } = opts;
   const worldProfile = getCurrentWorldProfile(sessionId);
@@ -506,53 +562,28 @@ export function renderStoryState(sessionId, opts = {}) {
   const selectedIds = selection.map((s) => s.entityId).filter((id) => byId.has(id) && byId.get(id).type !== 'player');
   const ctx = buildRenderContext(sessionId, { worldId, selectedIds, worldProfile, nameOf });
 
-  const entityOutput = new Map();
-  const characterStates = [];
-  const fragments = [];
-  const resultRelations = [];
-  const resultThreads = [];
-  let used = 0;
+  const draft = new StoryStateDraft(headerText, playerLine, selectedIds);
+  const { characters, fragments } = draft;
+  let remaining = budget;
 
   selectedIds.forEach((entityId) => {
     const entity = byId.get(entityId);
     if (entity.type !== 'character') {
       const details = ctx.details[entityId] || { profile: {}, dynamic: {} };
       const block = buildSimpleEntityBlock(entity, details);
-      fragments.push(makeSimpleFragment(2, block, () => entityOutput.set(entityId, block)));
+      fragments.push({ bucket: 2, entityId, text: block });
       return;
     }
-    const built = buildCharacterState(entity, ctx);
-    characterStates.push({ entityId, built });
-    if (built.requiredText) {
-      used += countTokens(built.state.header) + countTokens(built.requiredText);
-      built.state._headerCharged = true;
-    }
-    fragments.push(...built.fragments);
+    const state = buildCharacterState(entity, ctx, fragments);
+    characters.set(entityId, state);
+    const required = [state.identityCore, state.appearanceAttractiveness, state.speechText].filter(Boolean).join('\n');
+    state.required = Boolean(required);
+    if (required) remaining -= countTokens(state.header) + countTokens(required);
   });
 
-  buildRelationLines(ctx.relations, nameOf)
-    .forEach((line) => fragments.push(makeSimpleFragment(4, line, () => resultRelations.push(line))));
-  buildThreadLines(ctx.threads, nameOf, sessionId)
-    .forEach((line) => fragments.push(makeSimpleFragment(5, line, () => resultThreads.push(line))));
-
+  fragments.push(...buildRelationLines(ctx.relations, nameOf), ...buildThreadLines(ctx.threads, nameOf, sessionId));
   fragments.sort((a, b) => a.bucket - b.bucket);
-  for (const fragment of fragments) {
-    const cost = fragment.costFn();
-    if (used + cost > budget) break;
-    used += cost;
-    fragment.apply();
-  }
-
-  characterStates.forEach(({ entityId, built }) => {
-    const text = finalizeCharacterBlock(built.state);
-    if (text) entityOutput.set(entityId, text);
-  });
-
-  const entityTexts = selectedIds.map((id) => entityOutput.get(id)).filter(Boolean);
-  const body = [headerText, playerLine, ...entityTexts, ...resultRelations, ...resultThreads]
-    .filter(Boolean).join('\n');
-  const hint = resultThreads.length ? `${STORY_STATE_HINT}${THREAD_HINT}` : STORY_STATE_HINT;
-  return body ? `<story_state hint="${hint}">\n${body}\n</story_state>` : '';
+  return draft.fit(remaining, userMessage);
 }
 
 // ============================
@@ -725,18 +756,13 @@ export function renderEntityProfileText(sessionId, entityId, { worldId } = {}) {
     return card?.description ? card.description.trim() : '';
   }
 
-  const worldProfile = getCurrentWorldProfile(sessionId);
   const ctx = {
     details,
-    worldDate: currentWorldDate(worldProfile.time),
+    worldDate: currentWorldDate(getCurrentWorldProfile(sessionId).time),
     activeProfileKeys: activeProfileKeysFactory(worldId),
   };
-  const state = { header: `【${entity.name}】`, _headerCharged: true };
   const fragments = [];
-  buildProfileFragments(entity, ctx, state, 1, fragments);
-  const outfit = buildOutfitText(detail.profile, ctx.activeProfileKeys(entity.type));
-  addOptionalFragment(fragments, 1, state, outfit, () => { state.outfitText = outfit; });
-  fragments.forEach((f) => f.apply());
-
+  const state = buildCharacterState(entity, ctx, fragments, true);
+  for (const { key, text } of fragments) state[key] = text;
   return finalizeCharacterBlock(state);
 }
