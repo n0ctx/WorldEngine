@@ -101,8 +101,16 @@ test('clearAllDiaryData 会删除所有聊天会话的日记记录与磁盘目�
   fs.mkdirSync(diaryDir, { recursive: true });
   fs.writeFileSync(path.join(diaryDir, '1000-01-02.md'), '# 第二天');
 
+  const writing = insertSession(sandbox.db, { mode: 'writing', world_id: world.id });
+  insertDailyEntry(sandbox.db, writing.id, { date_str: '1000-01-03', date_display: '第三天', summary: '秘密' });
+  const { saveVersion, restoreVersion } = await freshImport('backend/db/queries/story-versions.js');
+  const version = saveVersion(writing.id, '未公开');
   const { clearAllDiaryData } = await freshImport('backend/services/worlds.js');
   clearAllDiaryData();
+  const countWriting = () => sandbox.db.prepare('SELECT COUNT(*) FROM daily_entries WHERE session_id = ?').pluck().get(writing.id);
+  assert.equal(countWriting(), 0);
+  restoreVersion(writing.id, version);
+  assert.equal(countWriting(), 0);
 
   const count = sandbox.db.prepare('SELECT COUNT(*) AS c FROM daily_entries WHERE session_id = ?').get(session.id).c;
   assert.equal(count, 0);

@@ -123,13 +123,13 @@ export function getSessionIdsByWorldId(worldId) {
 }
 
 /**
- * 获取所有世界下的会话 id（JOIN characters / worlds）
+ * 获取所有世界下的会话 id，写作会话直接挂在世界下。
  * @returns {string[]}
  */
 export function getAllWorldSessionIds() {
   return db.prepare(`
     SELECT s.id FROM sessions s
-    JOIN characters c ON s.character_id = c.id
-    JOIN worlds w ON c.world_id = w.id
+    LEFT JOIN characters c ON s.character_id = c.id
+    JOIN worlds w ON COALESCE(s.world_id, c.world_id) = w.id
   `).all().map((r) => r.id);
 }

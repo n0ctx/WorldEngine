@@ -101,7 +101,6 @@ function writeSse(res, payload) {
 export function clearStoryStream(sessionId) {
   cancelProgressFlush(sessionId);
   tasks.delete(sessionId);
-  deleteSessionStreamTask(sessionId);
   closeSessionStreamSse(sessionId);
 }
 

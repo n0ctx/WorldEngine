@@ -67,11 +67,11 @@ export async function runTurnStream({
       emitSse({ type: 'memory_recall_start' });
       // memory_recall_done 由 assembler 内部经 onRecallEvent 推送，这里不再重复推一次
       const { messages, overrides, recallHitCount, activatedEntries } = await prepare({
-          onRecallEvent(name, payload) {
-            emitSse({ type: name, ...payload });
-          },
-          diaryInjection,
-        });
+        onRecallEvent(name, payload) {
+          emitSse({ type: name, ...payload });
+        },
+        diaryInjection,
+      });
 
       if (activatedEntries.length > 0) {
         emitSse({ type: 'entries_activated', entries: activatedEntries });

@@ -66,7 +66,7 @@ export default function UserMessageRow({
                 <MessageTime createdAt={message.created_at} />
                 <CopyButton getText={() => message.content} />
                 <EditButton onClick={startEdit} />
-                <BranchButton message={message} />
+                <BranchButton message={message} displayContent={displayContent} />
                 {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
               </>
             )}

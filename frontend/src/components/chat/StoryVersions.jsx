@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { forkStory, listStoryVersions, switchStoryVersion } from '../../core/api/story-versions.js';
 import useStore from '../../core/state/index.js';
+import { parseStreamingBlocks } from '../../core/utils/think-blocks.js';
 import Button from '../ui/Button.jsx';
 import Dialog from '../ui/Dialog.jsx';
 import Input from '../ui/Input.jsx';
@@ -50,12 +51,12 @@ export function StoryVersionsButton() {
   );
 }
 
-export function BranchButton({ message }) {
+export function BranchButton({ message, displayContent }) {
   const versions = useContext(VersionsContext);
   if (!versions || !message.id || String(message.id).startsWith('__')) return null;
   return (
     <Button type="button" variant="text" size="sm" aria-label="从这条消息创建分支" aria-haspopup="dialog"
-      disabled={versions.disabled} onClick={() => versions.open(message)}>
+      disabled={versions.disabled} onClick={() => versions.open({ id: message.id, content: displayContent })}>
       <IconBranch size={16} />分支
     </Button>
   );
@@ -102,7 +103,8 @@ function VersionDialog({ session, onClose, onChanged, disabled }) {
       {message ? (
         <>
           <blockquote className="line-clamp-3 mb-4 [overflow-wrap:anywhere] text-[var(--we-color-text-secondary)]">
-            {message.content || '附件消息'}
+            {parseStreamingBlocks(message.content || '', { isStreaming: true })
+              .filter(block => block.type === 'text').map(block => block.content).join('') || '附件或无可见正文'}
           </blockquote>
           <label className="grid gap-2">
             当前版本名称（选填）

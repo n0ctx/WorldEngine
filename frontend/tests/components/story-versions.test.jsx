@@ -12,7 +12,7 @@ function setup({ worldId, disabled } = {}) {
   function Page({ reloadStory }) {
     return (
       <StoryVersions sessionId="s1" worldId={worldId} disabled={disabled} reloadStory={reloadStory}>
-        <BranchButton message={{ id: 'm1', content: '在路口' }} />
+        <BranchButton message={{ id: 'm1', content: '替换前' }} displayContent="<think>不展示</think>在路口<think>未结束" />
         <InputBoxToolbar />
       </StoryVersions>
     );
@@ -36,6 +36,7 @@ describe.each([
     const { fetch, branch } = setup({ worldId });
     fireEvent.click(branch);
     expect(screen.getByText('在路口')).toBeInTheDocument();
+    expect(screen.queryByText(/不展示|未结束|替换前/)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText(/当前版本名称/), { target: { value: '  向左  ' } });
     fetch.mockResolvedValueOnce(Response.json({ error: '正在生成' }, { status: 409 }));

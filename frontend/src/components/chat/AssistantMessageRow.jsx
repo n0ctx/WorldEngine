@@ -22,7 +22,7 @@ function AssistantMessageActions({
   isGreeting,
   showActivatedEntries,
 }) {
-  if (isGreeting) return <div className="we-message-actions"><BranchButton message={message} /></div>;
+  if (isGreeting) return <div className="we-message-actions"><BranchButton message={message} displayContent={displayContent} /></div>;
 
   return (
     <div className="we-message-actions">
@@ -34,7 +34,7 @@ function AssistantMessageActions({
           <CopyButton getText={() => displayContent} />
           <RegenerateButton onClick={() => onRegenerate(message.id)} />
           {startEditAI && <EditButton onClick={startEditAI} label="编辑 AI 回复" />}
-          <BranchButton message={message} />
+          <BranchButton message={message} displayContent={displayContent} />
           {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
         </div>
       )}

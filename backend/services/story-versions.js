@@ -35,16 +35,17 @@ function captureLegacyDiaries(sessionId, entries) {
 }
 
 // 旧版本、改写和新稿在一次短事务内提交。失败不需要补偿操作，也不保留半份存档。
-export function commitStory(sessionId, { label, reason, switching = false }, change) {
+export function commitStory(sessionId, { label, reason, switching = false, streaming = false }, change) {
   const entries = getDailyEntriesBySessionId(sessionId);
   const result = withSessionStateTransaction(() => {
     const session = getSessionById(sessionId);
     captureLegacyDiaries(sessionId, entries);
     saveVersion(sessionId, label || session.story_label || reason);
-    if (switching) deleteSessionStreamTask(sessionId);
-    else setStoryLabel(sessionId, null);
+    if (!streaming) deleteSessionStreamTask(sessionId);
+    if (!switching) setStoryLabel(sessionId, null);
     return change();
   });
+  if (!streaming) clearStoryStream(sessionId);
   // 版本化后的正文以数据库为准；旧文件不能暴露给其它版本。
   for (const { date_str: date } of entries) {
     if (/^[\w-]+$/.test(sessionId) && /^[\d-]+$/.test(date)) deleteDiaryFile(sessionId, date);
@@ -55,6 +56,5 @@ export function commitStory(sessionId, { label, reason, switching = false }, cha
 export function switchStory(sessionId, versionId) {
   if (!listVersions(sessionId).some(v => v.id === versionId)) return false;
   commitStory(sessionId, { switching: true, reason: '切换前' }, () => restoreVersion(sessionId, versionId));
-  clearStoryStream(sessionId);
   return true;
 }

@@ -1,7 +1,6 @@
 import { activeStreams } from '../../../services/chat.js';
 import { getMessageById } from '../../../services/sessions.js';
 import { listVersions, commitStory, switchStory } from '../../../services/story-versions.js';
-import { clearStoryStream } from '../../../services/session-stream-task-store.js';
 import { rewindStory } from '../rollback/rollback-session.js';
 import { waitForQueueIdle } from '../../../utils/async-queue.js';
 
@@ -11,17 +10,19 @@ export function storyWriter(action, { send = false, identify = req => req.params
   return async (req, res) => {
     const id = identify(req);
     if (!id) return action(req, res);
-    const current = writers.get(id);
-    if ((current && !(send && current.send)) || (!send && activeStreams.has(id))) {
+    const current = writers.get(id) ?? new Set();
+    if ((current.size && (!send || [...current].some(ticket => !ticket.send))) || (!send && activeStreams.has(id))) {
       return res.status(409).json({ error: '故事正在更新，请稍后重试' });
     }
     const ticket = { send };
-    writers.set(id, ticket);
+    current.add(ticket);
+    writers.set(id, current);
     try {
       if (!send) await waitForQueueIdle(id);
       return await action(req, res);
     } finally {
-      if (writers.get(id) === ticket) writers.delete(id);
+      current.delete(ticket);
+      if (!current.size) writers.delete(id);
     }
   };
 }
@@ -52,7 +53,6 @@ export function storyHandlers(mode, resolveSession) {
       commitStory(id, { label: label?.trim(), reason: '分支前' }, () => rewindStory(mode, id, {
         truncate: () => mode.session.deleteMessagesAfter(messageId),
       }));
-      clearStoryStream(id);
       res.json({ ok: true });
     }),
     switchVersion: storyWriter((req, res) => {

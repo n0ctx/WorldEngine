@@ -1,4 +1,4 @@
-import { getRegenerationTail, updateMessageNextOptions } from '../../db/queries/messages.js';
+import { getRegenerationTail, updateMessageNextOptions, getRegenerationOriginals } from '../../db/queries/messages.js';
 import { inStoryView } from '../../db/queries/story-view.js';
 import { getKeywordActiveState, setKeywordActiveState } from '../../db/queries/session-active-entries.js';
 import { getContextState, saveContextState } from '../../db/queries/context-blocks.js';
@@ -14,7 +14,7 @@ export async function runTurnRegenerate({ mode, sessionId, afterMessageId, ...io
   const index = messages.findIndex(m => m.id === afterMessageId && m.role === 'user');
   if (index < 0) throw new Error('原问题不存在');
   // 此时只有用户问题，没有旧回答，无须生成重复存档。
-  if (index === messages.length - 1) return runTurnStream({ mode, sessionId, ...io });
+  if (index === messages.length - 1 && !getRegenerationOriginals(sessionId, mode.id)) return runTurnStream({ mode, sessionId, ...io });
 
   const truncate = () => mode.session.deleteMessagesAfter(afterMessageId);
   const candidate = {
@@ -32,7 +32,7 @@ export async function runTurnRegenerate({ mode, sessionId, afterMessageId, ...io
       if (candidate.signal.aborted || !stripThinkBlocksFromText(data.content).trim()) {
         throw new Error('未生成有效正文，原稿已保留');
       }
-      return commitStory(sessionId, { reason: '重新生成前' }, () => {
+      return commitStory(sessionId, { reason: '重新生成前', streaming: true }, () => {
         if (getRegenerationTail(sessionId, afterMessageId) !== messages.at(-1).id) {
           throw new Error('故事已变更，未替换原文');
         }

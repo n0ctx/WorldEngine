@@ -114,7 +114,7 @@ export async function runTurnContinue({ mode, sessionId, emitSse: rawEmitSse, at
 
         continueOptions = processed.options;
         mergedContent = originalContent + '\n\n' + processed.savedContent.replace(/^\n+/, '');
-        commitStory(sessionId, { reason: '续写前' }, () => {
+        commitStory(sessionId, { reason: '续写前', streaming: true }, () => {
           updateMessageContent(lastAssistant.id, mergedContent);
           if (!aborted) {
             updateMessageNextOptions(lastAssistant.id, continueOptions);

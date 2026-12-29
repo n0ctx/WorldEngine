@@ -101,6 +101,34 @@ for (const mode of ['chat', 'writing']) {
     }
   });
 
+  test(`${mode}: 旧版截断后的唯一备份在失败和停止后仍可恢复`, async () => {
+    const { session, user, post, recover } = setup(mode);
+    db.prepare('DELETE FROM messages WHERE session_id=? AND id<>?').run(session.id, user.id);
+    db.prepare('INSERT INTO regeneration_originals VALUES (?,?,?)').run(session.id, user.id, JSON.stringify(originals));
+    process.env.MOCK_LLM_STREAM_ERROR = '模型不可用';
+    await (await post('regenerate')).text();
+    assert.deepEqual((await recover()).originals, originals);
+    resetMockEnv();
+    for (const chunk of ['<think>推理', '未完成段落']) {
+      process.env.MOCK_LLM_STREAM_CHUNKS = JSON.stringify([chunk, '结局']);
+      process.env.MOCK_LLM_STREAM_DELAYS = '[0,700]';
+      const res = await post('regenerate');
+      const reader = res.body.getReader();
+      let raw = '';
+      while (!raw.includes(chunk)) {
+        const next = await reader.read();
+        assert.ok(!next.done);
+        raw += new TextDecoder().decode(next.value);
+      }
+      await post('stop');
+      while (!(await reader.read()).done) { /* 等流结束 */ }
+      assert.deepEqual((await recover()).originals, originals);
+    }
+    process.env.MOCK_LLM_STREAM_CHUNKS = '["完成稿"]';
+    assert.match(await (await post('regenerate')).text(), /完成稿/);
+    assert.equal(await recover(), null);
+  });
+
   test(`${mode}: 首字前停止可以取回原文，删除锚点后不可取回`, async () => {
     const { post, recover, user, session, unchanged } = setup(mode);
     process.env.MOCK_LLM_STREAM_CHUNKS = '["不应出现"]';

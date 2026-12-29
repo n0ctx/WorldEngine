@@ -116,7 +116,7 @@ function WritingMessageItem({
               <>
                 <CopyButton getText={() => content} />
                 {startEdit && <EditButton onClick={startEdit} />}
-                <BranchButton message={message} />
+                <BranchButton message={message} displayContent={content} />
                 {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
               </>
             )}
@@ -193,7 +193,7 @@ function WritingMessageItem({
                         <CopyButton getText={() => content} />
                         <RegenerateButton onClick={() => onRegenerate?.(message.id)} />
                         {startEditAI && <EditButton onClick={startEditAI} label="编辑 AI 回复" />}
-                        <BranchButton message={message} />
+                        <BranchButton message={message} displayContent={content} />
                         {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
                       </div>
                     )}
