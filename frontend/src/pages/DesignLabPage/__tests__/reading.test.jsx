@@ -50,7 +50,7 @@ it('keeps local edits while switching scenes and comparing production components
   click('对照现状');
   click('人物');
   expect(container.querySelector('.we-edit-form-stack')).toBeInTheDocument();
-  const field = container.querySelector('#story');
+  const field = container.querySelector('#harborstory');
   fireEvent.change(field, { target: { value: '她留着那封信。' } });
   click('维克多');
   expect(field.value).toContain('乘客');

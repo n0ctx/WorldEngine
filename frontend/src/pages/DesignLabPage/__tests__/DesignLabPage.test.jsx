@@ -69,6 +69,19 @@ describe('DesignLabPage', () => {
     }
   });
 
+  it('跨世界入口默认从无图的现代日常开始', async () => {
+    const url = window.location.href;
+    try {
+      window.history.replaceState(null, '', '/dev/design?preview=worlds');
+      render(<MemoryRouter><DesignLabPage /></MemoryRouter>);
+      expect(await screen.findByRole('button', { name: '推门进去' })).toBeVisible();
+      expect(screen.getByLabelText('切换世界')).toHaveValue('everyday');
+      expect(screen.getByRole('dialog')).toHaveAttribute('data-immersive', 'true');
+    } finally {
+      window.history.replaceState(null, '', url);
+    }
+  });
+
   it('可切到「视觉」分页', async () => {
     render(<MemoryRouter><DesignLabPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: '视觉' }));

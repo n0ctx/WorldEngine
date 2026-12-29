@@ -69,7 +69,7 @@ export default function DesignLabPage() {
 
 function LabSession({ entry }) {
   const { reduced, pack } = useMotion();
-  const [tab, setTab] = useState(() => ['reading', 'harbor', 'foglight'].includes(entry) ? 'reading' : 'motion');
+  const [tab, setTab] = useState(() => ['reading', 'harbor', 'foglight', 'worlds'].includes(entry) ? 'reading' : 'motion');
   const [accent, setAccent] = useState(ACCENTS[0].color);
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
 
@@ -137,7 +137,7 @@ function LabSession({ entry }) {
         />
       </header>
 
-      <Content startImmersive={entry === 'harbor' || entry === 'foglight'} />
+      <Content startImmersive={['harbor', 'foglight', 'worlds'].includes(entry)} startWorld={entry === 'worlds' ? 'everyday' : 'harbor'} />
     </div>
   );
 }

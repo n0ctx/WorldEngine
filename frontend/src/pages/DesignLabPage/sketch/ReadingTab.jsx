@@ -4,46 +4,26 @@ import WorldsGrid from '../../WorldsPage/WorldsGrid.jsx';
 import MessageItem from '../../../components/chat/MessageItem.jsx';
 import CardBasicForm from '../../../components/card-edit/CardBasicForm.jsx';
 import { WORLDS } from '../demos/fixtures.js';
-import lettering from './art/lettering.webp';
+import { samples } from './worldSamples.js';
 
 const noop = () => {};
-const worlds = [
-  ['雾港来信', '潮水退去之后', '刚刚'],
-  ['长安夜行', '西市的最后一盏灯', '昨天'],
-  ['群星之外', '回声抵达之前', '12 月 25 日'],
-].map(([name, description, time], i) => ({ ...WORLDS[i], name, description, time }));
-const cast = [
-  { name: '艾琳·霍尔', description: '港务局档案管理员', story: '她在旧港区长大。父亲失踪的那年，她接手了灯塔的航海日志。每到月末，她都会把最后一页撕下来，折好，藏进大衣的夹层。', voice: '她从不直接说出日期，总是用潮汐来记事。' },
-  { name: '维克多', description: '最后一班渡船的船长', story: '十二年前，他把一位乘客送到了海图上没有标记的小岛。那人付了往返的船钱。', voice: '说话很慢。遇到难答的问题，就低头卷一支烟。' },
-];
+const worlds = samples.map(({ id, name, intro, cast }) => ({
+  ...WORLDS[0], id, name, description: intro, character_count: cast.length,
+  cast: cast.map((person, i) => ({ ...person, id: id + i })),
+}));
 const prompts = [{ key: 'story', label: '人物背景' }, { key: 'voice', label: '说话方式' }];
-const turns = [
-  '雨已经停了。艾琳坐在镜子前，膝上搁着一封还没拆的信。\n\n「你听见了吗？」',
-  '我走到她身旁，顺着她的视线望去。',
-  '镜子里，背后那扇玻璃柜门轻轻颤了一下。\n\n笃。笃。停了一会儿，又是两声。',
-];
 
-function Shelf({ open }) {
+function Shelf({ world, open, failed, onFailure }) {
   return <div className="we-sketch-arrival">
-    <small>旧港区 · 十一月十七日 · 退潮前</small>
-    <h2><img src={lettering} alt="雾港来信" /></h2>
-    <p>末班渡船已经离岸。<br />港务局的二楼，还亮着一盏灯。</p>
-    <button onClick={() => open('试读')}>走进档案室</button>
-    <details><summary>其他世界</summary>
-      {worlds.slice(1).map(world => <p key={world.id}>{world.name} · {world.description}</p>)}
-    </details>
+    <small>{world.place}</small>
+    <h2>{world.lettering && !failed ? <img src={world.lettering} alt={world.name} onError={onFailure} /> : world.name}</h2>
+    <p>{world.intro}</p>
+    <button onClick={() => open('试读')}>{world.enter}</button>
   </div>;
 }
 
-const ticket = '我把船票递给艾琳，等她开口。';
-const keepTicket = '我悄悄收起船票。';
-const ending = {
-  return: '艾琳把信翻过来。信封背面的缺口，和船票的撕痕严丝合缝。\n\n「父亲买的是往返票。」她吹灭了蜡烛。「走吧，去接他。」',
-  keep: '我把船票收进口袋。发条鸟突然开口，声音沙哑得像个老人。\n\n「艾琳，告诉维克多，回程不用等我了。」',
-};
-
-function Manuscript({ open }) {
-  const [lines, setLines] = useState(turns);
+function Manuscript({ world, open }) {
+  const [lines, setLines] = useState(world.turns);
   const [draft, setDraft] = useState('');
   const [editing, edit] = useState(null);
   const [choice, choose] = useState(null);
@@ -60,8 +40,8 @@ function Manuscript({ open }) {
     input.current?.focus();
   }
   return <article className="we-sketch-prose">
-    <header><button onClick={() => open('书架')}>回到码头</button><button onClick={() => open('人物')}>翻看人事簿</button></header>
-    <small>港务局二楼 · 档案室</small>
+    <header><button onClick={() => open('书架')}>‹ {world.name}</button><button onClick={() => open('人物')}>人物资料</button></header>
+    <small>{world.scene}</small>
     {lines.map((line, i) => editing === i
       ? <form key={i} onSubmit={(event) => {
           event.preventDefault();
@@ -71,21 +51,20 @@ function Manuscript({ open }) {
           <textarea aria-label="修改段落" name="passage" defaultValue={line} rows={6} />
           <button>完成</button> <button type="button" onClick={() => edit(null)}>取消</button>
         </form>
-      : <button key={i} className="we-sketch-passage" data-player={i === 1 || i > 2} disabled={editing !== null} onClick={() => edit(i)} title="点击修改段落">
+      : <button key={i} className="we-sketch-passage" data-player={i === 1 || i > 2} disabled={editing !== null || (!!choice && i === lines.length - 1)} onClick={() => edit(i)} title={choice && i === lines.length - 1 ? '回到选择之前即可改写' : '点击修改段落'}>
           {line}<span aria-hidden="true">编辑</span>
         </button>)}
     {!choice && <details className="we-sketch-clue">
-      <summary>拉开身后的柜门</summary>
-      <p>一只金属发条鸟歪倒在柜子里。它的喙又敲了一下玻璃。翅膀下压着半张渡船票，背面是艾琳的字迹。</p>
-      <div className="we-sketch-ticket" role="group" aria-label="渡船票">
-        <strong>旧港轮渡</strong><span>回程 · 潮汐岛至旧港</span><small>№ 0174</small>
-      </div>
-      <button onClick={() => prepare('return', ticket)} disabled={taken}>拿起船票，准备询问艾琳</button>
-      <button onClick={() => prepare('keep', keepTicket)} disabled={taken}>先收起船票</button>
+      <summary>{world.clue}</summary>
+      <p>{world.discovery}</p>
+      {world.artifact && <div className="we-sketch-artifact" role="group" aria-label={world.artifact[0]}>
+        <strong>{world.artifact[0]}</strong><span>{world.artifact[1]}</span><small>{world.artifact[2]}</small>
+      </div>}
+      {world.choices.map(([label, text], i) => <button key={label} onClick={() => prepare(i + 1, text)} disabled={!!taken}>{label}</button>)}
     </details>}
     {choice && <div className="we-sketch-outcome" tabIndex={-1} ref={result}>
-      <p>{ending[choice]}</p>
-      <button disabled={editing !== null} onClick={() => { choose(null); take(null); setLines(lines.slice(0, -1)); }}>回到拿起船票之前</button>
+      <p>{world.choices[choice - 1][2]}</p>
+      <button disabled={editing !== null} onClick={() => { choose(null); take(null); setLines(lines.slice(0, -1)); }}>{world.rewind || '回到选择之前'}</button>
     </div>}
     {!choice && <form className="we-sketch-entry" onSubmit={(event) => {
       event.preventDefault();
@@ -109,28 +88,30 @@ function Manuscript({ open }) {
         const { start, text } = action;
         setDraft(value => value.slice(0, start) + value.slice(start + text.length));
         take(null);
-      }}>撤销选择 · {taken === 'return' ? '递出船票' : '收起船票'}</button>}
+      }}>撤销选择 · {world.choices[taken - 1][0]}</button>}
     </form>}
   </article>;
 }
 
-function People() {
+function People({ world, open, paper }) {
+  const { cast } = world;
   const [who, select] = useState(0);
   const [drafts, update] = useState(cast);
   const person = drafts[who];
-  return <div className="we-sketch-people">
-    <nav aria-label="雾港人物"><small>港务局 · 人事簿</small>
+  return <div className="we-sketch-people" data-texture={!!paper}>
+    <nav aria-label="人物名单"><button className="we-sketch-back" onClick={() => open('试读')}>‹ 返回对话</button><small>{world.name}</small>
       {cast.map(({ name }, i) => <button key={name} aria-pressed={who === i} onClick={() => select(i)}>{name}</button>)}
     </nav>
     <section><h2>{person.name}</h2><p>{person.description}</p>
-      {prompts.map(({ key, label }) => <div key={key}><h3><label htmlFor={key}>{label}</label></h3>
-        <textarea id={key} rows={key === 'story' ? 5 : 3} value={person[key]} onChange={e => update(drafts.map((entry, i) => i === who ? { ...entry, [key]: e.target.value } : entry))} />
+      {prompts.map(({ key, label }) => <div key={key}><h3><label htmlFor={world.id + key}>{label}</label></h3>
+        <textarea id={world.id + key} rows={key === 'story' ? 5 : 3} value={person[key]} onChange={e => update(drafts.map((entry, i) => i === who ? { ...entry, [key]: e.target.value } : entry))} />
       </div>)}
     </section>
   </div>;
 }
 
-function Current({ page }) {
+function Current({ page, world }) {
+  const { cast, turns } = world;
   if (page === '人物') return <CardBasicForm nameField={{ label: '名称' }} prompts={prompts} form={{ ...cast[0], prompts: cast[0], setName: noop, setDescription: noop, setPrompt: noop }} />;
   if (page === '书架') return <div className="we-design-lab__worlds we-design-lab__desk">
     <WorldsGrid worlds={worlds} onReorderEnd={noop} actionsOpenId={null} setActionsOpenId={noop} setDeletingWorld={noop} handleExportWorld={noop} handleEnterWorld={noop} setLitWorld={noop} />
@@ -140,11 +121,54 @@ function Current({ page }) {
     character={{ name: cast[0].name }} persona={{ name: '玩家' }} onEdit={noop} onRegenerate={noop} onEditAssistant={noop} onDelete={noop} />)}</div>;
 }
 
-export default function ReadingTab({ startImmersive = false }) {
+function Scene({ world, open, page, settings }) {
+  const [failed, markFailedUrls] = useState([]);
+  const entry = page === '书架';
+  const art = [!entry && world.backdrop, world.cover, world.portrait].find(url => url && !failed.includes(url));
+  const visible = settings.art && art;
+  const media = !visible ? 'none' : world.portrait === art ? 'portrait' : entry ? 'cover' : 'side';
+  const paper = settings.art && world.paper;
+  const logo = entry && settings.art && !failed.includes(world.lettering);
+  return <div className="we-sketch-edition" data-scene={page} data-media={media}
+    data-type={world.type} data-palette={world.palette} data-focus={settings.focus}
+    style={{ '--mark': world.accent, '--size': settings.size + 'px', '--paper': paper ? 'url("' + paper + '")' : 'none' }}>
+    <div aria-hidden="true" className="we-sketch-painting">
+      {visible && <img key={art} src={art} alt="" onError={() => markFailedUrls(list => [...list, art])} />}
+    </div>
+    <div hidden={!entry} className="we-sketch-scroll"><Shelf world={world} open={open}
+      failed={!logo} onFailure={() => markFailedUrls(list => [...list, world.lettering])} /></div>
+    <div hidden={page !== '试读'} className="we-sketch-scroll"><Manuscript world={world} open={open} /></div>
+    <div hidden={page !== '人物'} className="we-sketch-scroll"><People world={world} open={open} paper={paper} /></div>
+  </div>;
+}
+
+function Tools({ settings, update, world, close }) {
+  return <section className="we-sketch-tools" aria-label="阅读工具">
+    <header>阅读工具<button onClick={close}>收起</button></header>
+    <label>正文大小 <output>{settings.size} px</output>
+      <input type="range" aria-label="正文字号" min="16" max="25" value={settings.size} onChange={e => update({ ...settings, size: Number(e.target.value) })} />
+    </label>
+    <label><input type="checkbox" checked={settings.art} onChange={e => update({ ...settings, art: e.target.checked })} /> 显示世界素材</label>
+    <label><input type="checkbox" checked={settings.focus} onChange={e => update({ ...settings, focus: e.target.checked })} /> 对话时隐藏背景，正文居中</label>
+    <p>点击正文可改写。选择剧情分支后点「写入」查看结果。自由输入只记录在本页，不调用模型。</p>
+    {world.credit && <p><a href={world.source} target="_blank" rel="noreferrer">{world.credit}</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">许可</a></p>}
+  </section>;
+}
+
+export default function ReadingTab({ startImmersive = false, startWorld = 'harbor' }) {
   const [page, open] = useState('书架');
+  const [world, select] = useState(() => samples.find(item => item.id === startWorld) || samples[0]);
+  const [visited, visit] = useState([world]);
   const [compare, toggle] = useState(false);
   const [immersive, immerse] = useState(startImmersive);
+  const [tools, showTools] = useState(false);
+  const [settings, update] = useState({ size: 18, art: true, focus: false });
   const modal = useRef(null);
+  const trigger = useRef(null);
+  function closeTools() {
+    showTools(false);
+    trigger.current?.focus();
+  }
   useEffect(() => {
     const element = modal.current;
     if (immersive && element.showModal) element.showModal();
@@ -154,20 +178,30 @@ export default function ReadingTab({ startImmersive = false }) {
       else element.open = false;
     };
   }, [immersive]);
-  return <dialog ref={modal} className="we-sketch-review" data-compare={compare} data-immersive={immersive} onCancel={() => immerse(false)} aria-label="雾港体验样稿">
-    <div className="we-design-lab__chips">
-      <button className="we-design-lab__chip" onClick={() => { toggle(false); immerse(!immersive); }}>{immersive ? '返回实验室' : '沉浸预览'}</button>
-      {!immersive && ['书架', '试读', '人物'].map(key => <button className="we-design-lab__chip" key={key} aria-pressed={key === page} onClick={() => open(key)}>{key}</button>)}
-      {!immersive && <button className="we-design-lab__chip" aria-pressed={compare} onClick={() => toggle(!compare)}>对照现状</button>}
-    </div>
-    <p className="we-design-lab__hint">雾港体验样稿 · 点击正文可改写，离开预览后不保存。</p>
-    <Compare name={page} now={compare ? <Current page={page} /> : null} sketch={
-      <div className="we-sketch-edition" data-scene={page}>
-        <div aria-hidden="true" className="we-sketch-painting" />
-        <div hidden={page !== '书架'}><Shelf open={open} /></div>
-        <div hidden={page !== '试读'}><Manuscript open={open} /></div>
-        <div hidden={page !== '人物'}><button className="we-sketch-back" onClick={() => open('试读')}>合上人事簿</button><People /></div>
+  return <dialog ref={modal} className="we-sketch-review" data-compare={compare} data-immersive={immersive}
+    data-palette={world.palette} onCancel={event => {
+      if (tools) { event.preventDefault(); closeTools(); }
+      else immerse(false);
+    }} aria-label="跨世界体验样稿">
+    <div className="we-sketch-controls">
+      <div className="we-sketch-bar" role="group" aria-label="预览控制">
+        <select aria-label="切换世界" value={world.id} onChange={event => {
+          const next = samples.find(item => item.id === event.target.value);
+          if (!visited.includes(next)) visit([...visited, next]);
+          select(next);
+          showTools(false);
+        }}>{samples.map(item => <option value={item.id} key={item.id}>{item.genre}</option>)}</select>
+        {!immersive && ['书架', '试读', '人物'].map(key => <button key={key} aria-pressed={key === page} onClick={() => open(key)}>{key}</button>)}
+        {!immersive && <button aria-pressed={compare} onClick={() => toggle(!compare)}>对照现状</button>}
+        <button ref={trigger} aria-expanded={tools} onClick={() => showTools(!tools)}>阅读工具</button>
+        <button onClick={() => { toggle(false); showTools(false); immerse(!immersive); }}>{immersive ? '返回实验室' : '沉浸预览'}</button>
       </div>
+      {tools && <Tools world={world} settings={settings} update={update} close={closeTools} />}
+    </div>
+    <Compare name={page} now={compare ? <Current key={world.id} world={world} page={page} /> : null} sketch={
+      visited.map(item => <div key={item.id} hidden={item !== world} inert={item !== world}>
+        <Scene world={item} page={page} open={open} settings={settings} />
+      </div>)
     } />
   </dialog>;
 }

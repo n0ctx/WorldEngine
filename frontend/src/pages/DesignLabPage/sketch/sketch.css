@@ -65,6 +65,12 @@
     scale: none !important;
     filter: none !important;
     clip-path: none !important;
+  }
+  /* 静态场景的遮罩承担文字对比度，不是转场动效。 */
+  [data-motion] .we-sketch-compare__col--sketch,
+  [data-motion] .we-sketch-compare__col--sketch :not(.we-sketch-painting img),
+  [data-motion] .we-sketch-compare__col--sketch ::before,
+  [data-motion] .we-sketch-compare__col--sketch ::after {
     -webkit-mask-image: none !important;
     mask-image: none !important;
   }

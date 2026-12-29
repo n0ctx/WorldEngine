@@ -6,10 +6,7 @@
   --rule: var(--we-color-border-default);
   --mark: color-mix(in srgb, var(--we-color-accent) 55%, var(--ink));
 }
-.we-sketch-review > :is(.we-design-lab__chips, .we-design-lab__hint) {
-  max-width: 720px;
-  margin: 0 auto var(--we-space-md);
-}
+
 .we-sketch-review[data-compare=false] .we-sketch-compare { display: block; }
 .we-sketch-review[data-compare=false] :is(.we-sketch-compare__col:first-child, .we-sketch-compare__tag) { display: none; }
 .we-sketch-review .we-sketch-compare__col--sketch {
@@ -24,7 +21,7 @@
 .we-sketch-review .we-design-lab__worlds .we-world-card-shell--feature { grid-area: auto; }
 
 .we-sketch-review {
-  position: static;
+  position: relative;
   width: 100%;
   padding: 0;
   border: none;
@@ -42,69 +39,106 @@
   overflow: hidden;
   background: #08171f;
 }
-.we-sketch-review[data-immersive=true] > .we-design-lab__chips {
-  position: absolute;
-  z-index: 2;
-  inset: 10px 18px auto auto;
-  margin: 0;
-}
-.we-sketch-review[data-immersive=true] .we-design-lab__chip {
-  color: #ede4d1;
-  font: 13px/1.6 var(--we-font-ui);
-  letter-spacing: .1em;
-  padding: 10px;
-  background: none;
-  text-shadow: 0 1px 4px #000;
-  border: none;
-  box-shadow: none;
-}
-.we-sketch-review[data-immersive=true] > p { display: none; }
+
 .we-sketch-review[data-immersive=true] .we-sketch-compare__col--sketch { border: none; }
+.we-sketch-review, .we-sketch-edition {
+  --ground: #131211;
+  --ink: #f6ecdb;
+  --quiet: #d8cbbb;
+  --rule: color-mix(in srgb, var(--ink) 25%, transparent);
+  --story: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+  --meta: var(--we-font-ui);
+}
+.we-sketch-review [data-type="humanist"] { --story: "Alimama FangYuanTi VF", var(--we-font-ui); }
+.we-sketch-review [data-type="technical"] { --story: var(--we-font-ui); --meta: var(--we-font-mono); }
+:is(.we-sketch-review, .we-sketch-edition)[data-palette="day"] {
+  --ground: #f6f2e8; --ink: #302e26; --quiet: #62584b;
+}
+:is(.we-sketch-review, .we-sketch-edition)[data-palette="mist"] {
+  --ground: #e4e8df; --ink: #1b322f; --quiet: #455956;
+}
+:is(.we-sketch-review, .we-sketch-edition)[data-palette="night"] {
+  --ground: #090f21; --ink: #f1f5fe; --quiet: #b4c5dd;
+}
+.we-sketch-bar, .we-sketch-tools {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 32px);
+  color: var(--ink);
+  background: var(--ground);
+  font: 14px/1.5 var(--we-font-ui);
+  padding: 0 4%;
+}
+.we-sketch-bar { flex-wrap: wrap; min-height: 56px; row-gap: 0; }
+.we-sketch-bar select { margin-right: auto; background: var(--ground); color: var(--ink); max-width: 37%; }
+.we-sketch-bar :is(select,button), .we-sketch-tools button { cursor: pointer; min-height: 44px; }
+.we-sketch-bar :is(button:hover,[aria-pressed=true],[aria-expanded=true]), .we-sketch-tools a { text-decoration: underline; text-underline-offset: .4em; }
+.we-sketch-controls { position: relative; }
+.we-sketch-tools {
+  position: absolute;
+  inset: 100% 0 auto auto;
+  width: min(360px, 100%);
+  max-height: min(70dvh, 460px);
+  overflow: auto;
+  padding: 18px 26px 30px;
+  display: grid;
+  gap: 18px;
+  z-index: 3;
+  box-shadow: 0 16px 40px #0003;
+  border: 1px solid var(--rule);
+}
+.we-sketch-tools header { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.we-sketch-tools input { accent-color: var(--ink); vertical-align: middle; }
+.we-sketch-tools input[type=range] { width: 100%; display: block; margin-top: .8em; }
+.we-sketch-tools p { font-size: 13px; color: var(--quiet); line-height: 1.8; }
 .we-sketch-edition {
   container-type: inline-size;
   position: relative;
   isolation: isolate;
-  height: max(640px, 82dvh);
+  height: max(600px, 80dvh);
   overflow: clip;
-  background: #100f0f;
-  color: #f2e9d8;
-  --mark: #f2cd89;
-  --quiet: #d3c6b4;
-  --rule: #d9bc854f;
-  --story: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+  background: var(--ground);
+  color: var(--ink);
   font: 16px/1.75 var(--story);
 }
-.we-sketch-review[data-immersive=true] .we-sketch-edition { height: 100dvh; }
-.we-sketch-painting {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(#09101770, transparent 33%, #080e1770),
-    linear-gradient(95deg, #08121cd1, transparent 64%),
-    url('./art/quay.webp') 68% 61% / cover no-repeat;
+.we-sketch-review[data-immersive=true] .we-sketch-edition { height: calc(100dvh - 56px); }
+.we-sketch-painting { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.we-sketch-painting img { width: 100%; height: 100%; object-fit: cover; object-position: 68% 58%; }
+.we-sketch-edition[data-media=cover] .we-sketch-painting::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(97deg, var(--ground), color-mix(in srgb, var(--ground) 76%, transparent) 42%, transparent 78%);
 }
-.we-sketch-edition:not([data-scene="书架"]) .we-sketch-painting {
-  background: linear-gradient(90deg, transparent 26%, #100f0f42 36%, #100f0ff5 56%, #100f0f 66%),
-    linear-gradient(#120f0d33, transparent 40%, #100f0f99),
-    url('./art/archive.webp') left 31% / max(66%, 88dvh) auto no-repeat;
+.we-sketch-edition[data-media=side] .we-sketch-painting img {
+  width: 65%; object-position: left 32%;
+  mask-image: linear-gradient(90deg, black 48%, transparent 88%);
 }
-.we-sketch-edition > div:not(.we-sketch-painting) {
-  height: 100%;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--rule) transparent;
+.we-sketch-edition[data-media=portrait] .we-sketch-painting img {
+  position: absolute; right: 0; width: 46%; object-position: center 30%;
+  mask-image: linear-gradient(90deg, transparent, black 26%);
 }
+.we-sketch-edition[data-media=portrait]:not([data-scene="书架"]) .we-sketch-painting img {
+  left: 0; mask-image: linear-gradient(270deg, transparent, black 26%);
+}
+.we-sketch-edition[data-media=none] .we-sketch-painting {
+  background: linear-gradient(116deg, transparent 53%, #fff4 54% 65%, transparent 66% 68%, #fff3 69% 77%, transparent 78%),
+    linear-gradient(24deg, transparent 49%, #89674719 50% 70%, transparent 71%);
+}
+.we-sketch-edition[data-media=none] .we-sketch-painting::after {
+  content: ''; position: absolute; inset: -15% -5% 0 53%; transform: skew(-19deg);
+  background: repeating-linear-gradient(178deg, transparent 0 6%, #4a40291c 6.5% 8%);
+  mask-image: linear-gradient(125deg, transparent, black 50%, transparent 92%);
+}
+.we-sketch-scroll { height: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .we-sketch-edition button, .we-sketch-edition summary { cursor: pointer; text-align: start; padding-block: .65em; letter-spacing: .04em; }
 .we-sketch-edition button:disabled { cursor: default; }
 .we-sketch-edition :is(button:hover:not(:disabled), summary:hover, button[aria-pressed=true]) { color: var(--mark); }
 .we-sketch-edition :focus-visible { outline: 2px solid var(--mark); outline-offset: 3px; }
-.we-sketch-edition small { color: var(--quiet); font: 13px/1.6 var(--we-font-ui); letter-spacing: .15em; }
+.we-sketch-edition small { color: var(--quiet); font: 13px/1.6 var(--meta); letter-spacing: .12em; }
 .we-sketch-arrival {
   padding: clamp(76px, 21dvh, 270px) 8cqi 50px;
-  text-shadow: 0 2px 8px #030a10;
+  white-space: pre-line;
 }
-.we-sketch-arrival h2 { width: min(43cqi, 600px); margin: clamp(24px, 4dvh, 60px) 0; }
+.we-sketch-arrival h2 { width: min(48cqi, 680px); font-size: clamp(38px, 6cqi, 86px); font-weight: 500; line-height: 1.22; text-wrap: balance; overflow-wrap: anywhere; margin: clamp(24px, 4dvh, 60px) 0; }
 .we-sketch-arrival img { display: block; width: 100%; filter: drop-shadow(0 4px 9px #0a1218b0); }
 .we-sketch-arrival p { font-size: clamp(17px, 1.4cqi, 23px); line-height: 2; letter-spacing: .08em; }
 .we-sketch-arrival button {
@@ -124,11 +158,11 @@
   background: currentColor;
   clip-path: polygon(0 80%, 90% 80%, 85% 0, 100% 100%, 0 100%);
 }
-.we-sketch-arrival details { width: fit-content; color: var(--quiet); }
-.we-sketch-arrival details p { font-size: 15px; }
+
+
 .we-sketch-prose {
-  width: min(45cqi, 37rem);
-  margin: 0 6cqi 0 auto;
+  width: min(42cqi, 37rem);
+  margin: 0 7cqi 0 auto;
   padding: max(72px, 9dvh) 0 60px;
 }
 .we-sketch-prose header { display: flex; justify-content: space-between; margin-bottom: 4dvh; color: var(--quiet); }
@@ -140,7 +174,7 @@
   background: none;
   color: inherit;
   resize: vertical;
-  font: clamp(17px, 1.42cqi, 20px)/1.95 var(--story);
+  font: var(--size)/1.95 var(--story);
   letter-spacing: .035em;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -148,18 +182,18 @@
 .we-sketch-edition textarea { margin-top: .8em; }
 .we-sketch-prose .we-sketch-passage { position: relative; padding: 0; margin: 1.55em 0; }
 .we-sketch-prose .we-sketch-passage:hover:not(:disabled) { color: inherit; }
-.we-sketch-prose .we-sketch-passage[data-player=true] { color: var(--mark); text-align: end; font-size: 1.05em; }
+.we-sketch-prose .we-sketch-passage[data-player=true] { color: var(--mark); text-align: end; font-size: calc(var(--size) * .95); }
 .we-sketch-passage span { position: absolute; right: 0; bottom: -1.6em; font: 13px/1.5 var(--we-font-ui); color: var(--mark); opacity: 0; }
 .we-sketch-passage:is(:hover, :focus-visible) span { opacity: 1; }
-.we-sketch-entry { display: grid; grid-template-columns: 1fr auto; gap: .75em; border-top: 1px solid var(--rule); margin-top: 1.5em; }
+.we-sketch-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75em; border-top: 1px solid var(--rule); margin-top: 1.5em; }
 .we-sketch-entry textarea::placeholder { color: var(--quiet); }
 .we-sketch-entry button:disabled { color: var(--quiet); }
 .we-sketch-undo { grid-column: 1/-1; color: var(--mark); font-size: .9em; }
 .we-sketch-clue, .we-sketch-outcome button { color: var(--mark); }
-.we-sketch-clue p { margin-block: .7em; color: #f4ecdb; }
+.we-sketch-clue p { margin-block: .7em; color: var(--ink); }
 .we-sketch-clue button { display: block; }
 .we-sketch-clue button:disabled { color: var(--quiet); }
-.we-sketch-ticket {
+.we-sketch-artifact {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: .2em 1em;
@@ -167,13 +201,13 @@
   margin: 1.8em auto;
   padding: 1.05em 1.4em;
   color: #49311c;
-  background: url('./art/ledger.webp') left top / 500% auto;
+  background: #e9d6b0 var(--paper) left top / 500% auto;
   transform: rotate(-2deg);
   box-shadow: 0 10px 24px #0007;
 }
-.we-sketch-ticket strong { font-size: 1.2em; letter-spacing: .25em; }
-.we-sketch-ticket span { grid-row: 2; font-size: .9em; }
-.we-sketch-ticket small {
+.we-sketch-artifact strong { font-size: 1.2em; letter-spacing: .25em; }
+.we-sketch-artifact span { grid-row: 2; font-size: .9em; }
+.we-sketch-artifact small {
   grid-area: 1/2/3/3;
   writing-mode: vertical-rl;
   border-inline: none;
@@ -181,40 +215,49 @@
   padding-bottom: .8em;
   color: #823b25;
 }
-.we-sketch-edition > div:last-child { padding: 58px 5cqi; background: #0f0d0a95; }
+
+.we-sketch-edition[data-media=none] .we-sketch-arrival h2 { font-weight: 600; letter-spacing: -.04em; }
+.we-sketch-arrival p { max-width: 42cqi; text-wrap: pretty; }
+.we-sketch-entry textarea { resize: vertical; min-width: 0; min-height: 4em; max-height: 32dvh; field-sizing: content; }
+.we-sketch-entry button:not(:disabled) { color: var(--mark); }
+.we-sketch-bar button:focus-visible, .we-sketch-tools :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.we-sketch-review[data-immersive=true] .we-sketch-bar { flex-wrap: nowrap; font-size: clamp(12px, 3.6vw, 14px); }
+.we-sketch-prose header button:first-child { max-width: 66%; overflow-wrap: anywhere; }
+.we-sketch-edition[data-scene="试读"]:is([data-media=none],[data-focus=true]) .we-sketch-painting { display: none; }
+.we-sketch-edition:is([data-media=none],[data-focus=true]) .we-sketch-prose { width: min(88cqi, 37rem); margin: auto; }
+.we-sketch-edition[data-scene="人物"] .we-sketch-scroll:not([hidden]) { padding: 5cqi; background: color-mix(in srgb, var(--ground) 78%, transparent); }
 .we-sketch-people {
-  margin: 1em auto;
-  max-width: 890px;
-  padding: 4% 5%;
-  display: grid;
-  grid-template-columns: 24% 1fr;
-  gap: 12%;
-  color: #302119;
-  --quiet: #624631;
-  --mark: #8c371b;
-  background: #e9d6b0 url('./art/ledger.webp') center / 100% 100%;
-  box-shadow: 0 12px 50px #0008;
+  display: grid; grid-template-columns: 24% 1fr; gap: 12%;
+  max-width: 920px; margin: 0 auto; padding: 5%;
+  background: var(--ground) var(--paper) center / 100% 100%;
+  box-shadow: 0 12px 45px #0001;
 }
-.we-sketch-people h2 { font-size: 2em; letter-spacing: .12em; }
-.we-sketch-people h3 { margin-top: 1.5em; font-weight: 600; }
-.we-sketch-people nav > * { display: block; margin-bottom: .6rem; }
+.we-sketch-people[data-texture=true] { background-color: #e9d6b0; color: #302119; --quiet: #624631; --mark: #8c371b; }
+.we-sketch-people h2 { font-size: 2em; letter-spacing: .1em; }
+.we-sketch-people h3 { margin-top: 1.6em; font: 14px/1.7 var(--meta); color: var(--mark); }
+.we-sketch-people nav > * { display: block; margin-bottom: .55rem; overflow-wrap: anywhere; }
 .we-sketch-people nav button[aria-pressed=true] { text-decoration: underline; text-underline-offset: .5em; }
 .we-sketch-people p { color: var(--quiet); }
-.we-sketch-back { display: block; width: min(890px,100%); margin: auto; }
+.we-sketch-people textarea { field-sizing: content; min-height: 3.9em; }
+.we-sketch-people textarea:hover { background: #8881; }
 @container (max-width: 900px) {
-  .we-sketch-arrival { padding-top: clamp(82px, 24dvh, 210px); }
+  .we-sketch-arrival { padding-top: clamp(70px, 22dvh, 210px); }
   .we-sketch-arrival h2 { width: min(78cqi, 430px); }
+  .we-sketch-arrival p { max-width: none; }
   .we-sketch-arrival small { letter-spacing: .05em; }
-  .we-sketch-edition:not([data-scene="书架"]) .we-sketch-painting {
-    background: linear-gradient(#100f0f66, transparent 12%, #100f0fed min(48dvh, 72cqi), #100f0f min(68dvh, 92cqi)),
-      url('./art/archive.webp') center top / 100% auto no-repeat;
+  .we-sketch-edition[data-media=cover] .we-sketch-painting::after { background: linear-gradient(95deg, var(--ground), color-mix(in srgb, var(--ground) 55%, transparent)); }
+  .we-sketch-edition[data-scene]:is([data-media=portrait],[data-media=side]) .we-sketch-painting img {
+    width: 100%; height: min(55dvh, 90cqi); object-position: center 27%;
+    mask-image: linear-gradient(black 38%, transparent 93%);
   }
-  .we-sketch-edition[data-scene="试读"] > div:not(.we-sketch-painting) {
-    background: linear-gradient(transparent min(25dvh, 42cqi), #100f0ff5 min(39dvh, 66cqi), #100f0f);
+  .we-sketch-edition:is([data-media=portrait],[data-media=side]) .we-sketch-scroll {
+    background: linear-gradient(transparent min(25dvh, 42cqi), var(--ground) min(41dvh, 64cqi));
     background-attachment: local;
   }
-  .we-sketch-prose { width: min(88cqi, 36rem); margin: auto; padding-top: min(35dvh, 60cqi); }
-  .we-sketch-prose header { margin-bottom: 1.3em; text-shadow: 0 1px 3px #000; color: #fff5dd; }
+  .we-sketch-edition[data-media=portrait] .we-sketch-arrival { padding-top: min(42dvh, 67cqi); }
+  .we-sketch-prose { width: min(88cqi, 36rem); margin: auto; padding-top: min(42dvh, 67cqi); }
+  .we-sketch-edition:is([data-media=none],[data-focus=true]) .we-sketch-prose { padding-top: 24px; }
+  .we-sketch-prose header { margin-bottom: 1.3em; }
   .we-sketch-people { display: block; background-size: 200% 100%; background-position: right; padding: 7%; }
   .we-sketch-people nav button { display: inline-block; margin-right: 1em; }
 }
