@@ -50,7 +50,7 @@ describe('DesignLabPage', () => {
     }
   });
 
-  it.each(['/dev/design?preview=harbor', '/dev/design#reading'])('打开 %s 后可直达沉浸版', async (entry) => {
+  it.each(['/dev/design?preview=harbor', '/dev/design?preview=foglight', '/dev/design#reading'])('打开 %s 后可直达沉浸版', async (entry) => {
     const url = window.location.href;
     try {
       window.history.replaceState(null, '', entry);
@@ -60,7 +60,7 @@ describe('DesignLabPage', () => {
         window.history.replaceState(null, '', '/dev/design#harbor');
         fireEvent(window, new HashChangeEvent('hashchange'));
       }
-      expect(await screen.findByRole('button', { name: '雾港 II · 返回实验室' })).toBeVisible();
+      expect(await screen.findByRole('button', { name: '返回实验室' })).toBeVisible();
       expect(screen.getByRole('dialog')).toHaveAttribute('data-immersive', 'true');
       fireEvent.click(screen.getByRole('button', { name: /走进档案室/ }));
       expect(screen.getByText('拉开身后的柜门')).toBeVisible();

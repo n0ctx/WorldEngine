@@ -1,7 +1,32 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import ReadingTab from '../sketch/ReadingTab.jsx';
+
+afterEach(cleanup);
+
+it('lets the visitor take either ticket route, rewind and withdraw an action', () => {
+  render(<MemoryRouter><ReadingTab /></MemoryRouter>);
+  const click = name => fireEvent.click(screen.getByRole('button', { name }));
+  click(/走进档案室/);
+  fireEvent.click(screen.getByText('拉开身后的柜门'));
+  const field = screen.getByLabelText('下一步行动');
+  fireEvent.change(field, { target: { value: '我俯下身。' } });
+  click('先收起船票');
+  fireEvent.change(field, { target: { value: field.value + '我看向艾琳。' } });
+  click(/撤销选择/);
+  expect(field).toHaveValue('我俯下身。我看向艾琳。');
+  click('拿起船票，准备询问艾琳');
+  click('写入');
+  expect(screen.getByText('我俯下身。我看向艾琳。我把船票递给艾琳，等她开口。')).toBeVisible();
+  expect(screen.getByText(/严丝合缝/)).toBeVisible();
+  click('回到拿起船票之前');
+  fireEvent.click(screen.getByText('拉开身后的柜门'));
+  click('先收起船票');
+  click('写入');
+  expect(screen.getByText(/回程不用等我了/)).toBeVisible();
+  expect(screen.queryByText(/严丝合缝/)).not.toBeInTheDocument();
+});
 
 it('keeps local edits while switching scenes and comparing production components', () => {
   const { container } = render(<MemoryRouter><ReadingTab /></MemoryRouter>);

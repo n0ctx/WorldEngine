@@ -4,7 +4,7 @@ import WorldsGrid from '../../WorldsPage/WorldsGrid.jsx';
 import MessageItem from '../../../components/chat/MessageItem.jsx';
 import CardBasicForm from '../../../components/card-edit/CardBasicForm.jsx';
 import { WORLDS } from '../demos/fixtures.js';
-import Harbor from './Harbor.jsx';
+import lettering from './art/lettering.webp';
 
 const noop = () => {};
 const worlds = [
@@ -18,29 +18,49 @@ const cast = [
 ];
 const prompts = [{ key: 'story', label: '人物背景' }, { key: 'voice', label: '说话方式' }];
 const turns = [
-  '雨已经停了。\n\n艾琳站在窗前，看着街道尽头那盏摇晃的煤气灯。玻璃上有一道细长的水痕，从她的倒影里穿过去。\n\n「你听见了吗？」她没有回头。',
+  '雨已经停了。艾琳坐在镜子前，膝上搁着一封还没拆的信。\n\n「你听见了吗？」',
   '我走到她身旁，顺着她的视线望去。',
-  '街道上空无一人。只有一辆黑色的马车，静静停在钟楼下面。\n\n车门开着。\n\n又是那声轻响。像有人用指甲敲了敲玻璃。这一次，我才听清声音是从我们身后的柜子里传出来的。',
+  '镜子里，背后那扇玻璃柜门轻轻颤了一下。\n\n笃。笃。停了一会儿，又是两声。',
 ];
 
 function Shelf({ open }) {
   return <div className="we-sketch-arrival">
-    <small>十一月十七日 · 退潮前</small>
-    <h2>雾港来信</h2>
-    <p>对岸的灯塔又亮了。<br />约好见面的人，正在港务局二楼等你。</p>
-    <button onClick={() => open('试读')}>走进档案室 →</button>
+    <small>旧港区 · 十一月十七日 · 退潮前</small>
+    <h2><img src={lettering} alt="雾港来信" /></h2>
+    <p>末班渡船已经离岸。<br />港务局的二楼，还亮着一盏灯。</p>
+    <button onClick={() => open('试读')}>走进档案室</button>
     <details><summary>其他世界</summary>
       {worlds.slice(1).map(world => <p key={world.id}>{world.name} · {world.description}</p>)}
     </details>
   </div>;
 }
 
+const ticket = '我把船票递给艾琳，等她开口。';
+const keepTicket = '我悄悄收起船票。';
+const ending = {
+  return: '艾琳把信翻过来。信封背面的缺口，和船票的撕痕严丝合缝。\n\n「父亲买的是往返票。」她吹灭了蜡烛。「走吧，去接他。」',
+  keep: '我把船票收进口袋。发条鸟突然开口，声音沙哑得像个老人。\n\n「艾琳，告诉维克多，回程不用等我了。」',
+};
+
 function Manuscript({ open }) {
   const [lines, setLines] = useState(turns);
   const [draft, setDraft] = useState('');
   const [editing, edit] = useState(null);
+  const [choice, choose] = useState(null);
+  const [action, take] = useState(null);
+  const taken = action?.branch;
+  const result = useRef(null);
+  const input = useRef(null);
+  useEffect(() => {
+    if (choice) result.current?.focus();
+  }, [choice]);
+  function prepare(branch, text) {
+    take({ branch, text, start: draft.length });
+    setDraft(value => value + text);
+    input.current?.focus();
+  }
   return <article className="we-sketch-prose">
-    <header><button onClick={() => open('书架')}>← 回到码头</button><button onClick={() => open('人物')}>翻看人事簿 ↗</button></header>
+    <header><button onClick={() => open('书架')}>回到码头</button><button onClick={() => open('人物')}>翻看人事簿</button></header>
     <small>港务局二楼 · 档案室</small>
     {lines.map((line, i) => editing === i
       ? <form key={i} onSubmit={(event) => {
@@ -54,18 +74,43 @@ function Manuscript({ open }) {
       : <button key={i} className="we-sketch-passage" data-player={i === 1 || i > 2} disabled={editing !== null} onClick={() => edit(i)} title="点击修改段落">
           {line}<span aria-hidden="true">编辑</span>
         </button>)}
-    <details className="we-sketch-clue">
+    {!choice && <details className="we-sketch-clue">
       <summary>拉开身后的柜门</summary>
       <p>一只金属发条鸟歪倒在柜子里。它的喙又敲了一下玻璃。翅膀下压着半张渡船票，背面是艾琳的字迹。</p>
-      <button onClick={() => setDraft(text => text + '我把船票递给艾琳，等她开口。')}>拿起船票，准备询问艾琳</button>
-    </details>
-    <form className="we-sketch-entry" onSubmit={(event) => {
+      <div className="we-sketch-ticket" role="group" aria-label="渡船票">
+        <strong>旧港轮渡</strong><span>回程 · 潮汐岛至旧港</span><small>№ 0174</small>
+      </div>
+      <button onClick={() => prepare('return', ticket)} disabled={taken}>拿起船票，准备询问艾琳</button>
+      <button onClick={() => prepare('keep', keepTicket)} disabled={taken}>先收起船票</button>
+    </details>}
+    {choice && <div className="we-sketch-outcome" tabIndex={-1} ref={result}>
+      <p>{ending[choice]}</p>
+      <button disabled={editing !== null} onClick={() => { choose(null); take(null); setLines(lines.slice(0, -1)); }}>回到拿起船票之前</button>
+    </div>}
+    {!choice && <form className="we-sketch-entry" onSubmit={(event) => {
       event.preventDefault();
-      if (draft.trim()) { setLines([...lines, draft.trim()]); setDraft(''); }
+      if (!draft.trim()) return;
+      setLines([...lines, draft.trim()]);
+      if (taken) choose(taken);
+      setDraft('');
     }}>
-      <textarea rows={2} aria-label="下一步行动" placeholder="接下来，你想做什么？" value={draft} onChange={e => setDraft(e.target.value)} />
-      <button disabled={!draft.trim()}>写入</button>
-    </form>
+      <textarea ref={input} rows={2} aria-label="下一步行动" placeholder="接下来，你想做什么？" value={draft} onChange={e => {
+        const next = e.target.value;
+        setDraft(next);
+        if (action) {
+          const { start, text } = action;
+          const shifted = start + next.length - draft.length;
+          if (shifted >= 0 && next.slice(shifted) === draft.slice(start)) take({ ...action, start: shifted });
+          else if (!next.startsWith(draft.slice(0, start + text.length))) take(null);
+        }
+      }} />
+      <button disabled={!draft.trim() || editing !== null}>写入</button>
+      {taken && <button className="we-sketch-undo" type="button" onClick={() => {
+        const { start, text } = action;
+        setDraft(value => value.slice(0, start) + value.slice(start + text.length));
+        take(null);
+      }}>撤销选择 · {taken === 'return' ? '递出船票' : '收起船票'}</button>}
+    </form>}
   </article>;
 }
 
@@ -111,17 +156,17 @@ export default function ReadingTab({ startImmersive = false }) {
   }, [immersive]);
   return <dialog ref={modal} className="we-sketch-review" data-compare={compare} data-immersive={immersive} onCancel={() => immerse(false)} aria-label="雾港体验样稿">
     <div className="we-design-lab__chips">
-      <button className="we-design-lab__chip" onClick={() => { toggle(false); immerse(!immersive); }}>{immersive ? '雾港 II · 返回实验室' : '沉浸预览'}</button>
+      <button className="we-design-lab__chip" onClick={() => { toggle(false); immerse(!immersive); }}>{immersive ? '返回实验室' : '沉浸预览'}</button>
       {!immersive && ['书架', '试读', '人物'].map(key => <button className="we-design-lab__chip" key={key} aria-pressed={key === page} onClick={() => open(key)}>{key}</button>)}
       {!immersive && <button className="we-design-lab__chip" aria-pressed={compare} onClick={() => toggle(!compare)}>对照现状</button>}
     </div>
     <p className="we-design-lab__hint">雾港体验样稿 · 点击正文可改写，离开预览后不保存。</p>
     <Compare name={page} now={compare ? <Current page={page} /> : null} sketch={
       <div className="we-sketch-edition" data-scene={page}>
-        <Harbor inside={page !== '书架'} />
+        <div aria-hidden="true" className="we-sketch-painting" />
         <div hidden={page !== '书架'}><Shelf open={open} /></div>
         <div hidden={page !== '试读'}><Manuscript open={open} /></div>
-        <div hidden={page !== '人物'}><button className="we-sketch-back" onClick={() => open('试读')}>合上人事簿 ↗</button><People /></div>
+        <div hidden={page !== '人物'}><button className="we-sketch-back" onClick={() => open('试读')}>合上人事簿</button><People /></div>
       </div>
     } />
   </dialog>;
