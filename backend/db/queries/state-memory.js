@@ -343,27 +343,31 @@ export function listCurrentRelations(sessionId, entityIds) {
   return rows.filter((row) => idSet.has(row.subject_id) || (row.object_id && idSet.has(row.object_id)));
 }
 
-function currentThreadsByStatus(sessionId, status) {
+/** 只读当前版本。场景渲染可在同一次查询中带回过期承诺和债务，不扩展参与方选取。 */
+export function listSceneThreads(sessionId, entityIds, includeExpired) {
   const rows = db.prepare(`
-    SELECT * FROM state_threads WHERE session_id = ? AND valid_to_round IS NULL ORDER BY seq ASC
-  `).all(sessionId);
-  return status ? rows.filter((row) => row.status === status) : rows;
-}
-
-/** 进行中（status='active'）的事项；传入 entityIds 时只返回参与方交集非空的事项。 */
-export function listActiveThreads(sessionId, entityIds) {
-  const rows = currentThreadsByStatus(sessionId, 'active');
+    SELECT * FROM state_threads WHERE session_id = ? AND valid_to_round IS NULL
+      AND (status = 'active' OR (? AND status = 'expired' AND kind IN ('承诺', '债务') AND deadline IS NOT NULL))
+    ORDER BY seq ASC
+  `).all(sessionId, Number(includeExpired));
   if (!entityIds) return rows;
   const idSet = new Set(entityIds);
   return rows.filter((row) => {
     const participants = JSON.parse(row.participants_json || '[]');
-    return participants.some((id) => idSet.has(id));
+    return (row.status === 'expired' && !participants.length) || participants.some((id) => idSet.has(id));
   });
+}
+
+/** 进行中（status='active'）的事项；传入 entityIds 时只返回参与方交集非空的事项。 */
+export function listActiveThreads(sessionId, entityIds) {
+  return listSceneThreads(sessionId, entityIds, false);
 }
 
 /** 当前有效的全部事项（含已结束）。 */
 export function listThreads(sessionId) {
-  return currentThreadsByStatus(sessionId, null);
+  return db.prepare(`
+    SELECT * FROM state_threads WHERE session_id = ? AND valid_to_round IS NULL ORDER BY seq ASC
+  `).all(sessionId);
 }
 
 /** 仅接受同会话、调用方明确允许的消息及其唯一原文引句；哈希与字符区间共同绑定内容版本。 */

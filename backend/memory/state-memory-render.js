@@ -20,6 +20,7 @@ import {
   getEntityDetails,
   listCurrentRelations,
   listActiveThreads,
+  listSceneThreads,
   getCurrentWorldProfile,
   getLatestPresence,
   getCurrentThreadEvidenceStatus,
@@ -33,7 +34,7 @@ import {
   isPlaceholderValue,
   DYNAMIC_LOCATION_KEY,
 } from './state-memory-schema.js';
-import { currentWorldDate, deriveAge, formatSystemWorldTime } from '../utils/world-date.js';
+import { currentWorldDate, deriveAge, formatSystemWorldTime, isPastWorldDeadline, parseWorldDate } from '../utils/world-date.js';
 import { countTokens } from '../utils/token-counter.js';
 import { STATE_DIRECTORY_BUDGET, STATE_NAME_MATCH_MIN, STATE_PROFILE_FILL_PER_ROUND, THREAD_NO_DEADLINE } from '../utils/constants.js';
 export { renderRelevantThreadsForUpdate } from './state-thread-relevance.js';
@@ -203,11 +204,6 @@ function buildAppearanceParts(profile, activeKeys) {
   };
 }
 
-function buildOutfitText(profile, activeKeys) {
-  const outfit = pickActiveList(profile, activeKeys, 'outfit');
-  return outfit ? outfit.join('、') : '';
-}
-
 function buildPersonalityParts(profile, activeKeys) {
   const traits = pickActiveList(profile, activeKeys, 'core_traits');
   const habits = pickActiveList(profile, activeKeys, 'behavioral_patterns');
@@ -217,11 +213,6 @@ function buildPersonalityParts(profile, activeKeys) {
     habits: habits ? habits.join('、') : '',
     speech: speech ? speech.join('、') : '',
   };
-}
-
-function buildBackgroundText(profile, activeKeys) {
-  const background = pickActiveList(profile, activeKeys, 'background');
-  return background ? background.join('；') : '';
 }
 
 /** relations 中 matchField===matchValue 且谓词命中的另一侧实体名字列表。 */
@@ -311,8 +302,8 @@ function buildCharacterState(entity, ctx, fragments, profileOnly = false) {
   add('appearanceBody', appearance.body);
   add('traitsText', personality.traits);
   add('habitsText', personality.habits);
-  add('backgroundText', buildBackgroundText(profile, active));
-  add('outfitText', buildOutfitText(profile, active));
+  add('backgroundText', pickActiveList(profile, active, 'background')?.join('；'));
+  add('outfitText', pickActiveList(profile, active, 'outfit')?.join('、'));
   if (profileOnly) return state;
   add('affiliationText', buildAffiliationText(id, ctx.relations, ctx.nameOf));
   add('statusText', buildStatusText(dynamic), 3);
@@ -405,15 +396,15 @@ function buildPlayerLine(sessionId, worldId, player) {
   if (!player) return '';
   const detail = getEntityDetails(sessionId, [player.entity_id])[player.entity_id];
   const location = detail?.dynamic?.[DYNAMIC_LOCATION_KEY];
-  const outfit = buildOutfitText(detail?.profile || {}, resolveActiveKeySet(worldId, 'player'));
+  const outfit = pickActiveList(detail?.profile || {}, resolveActiveKeySet(worldId, 'player'), 'outfit')?.join('、');
   const bits = [location ? `位置：${location}` : '', outfit ? `穿着：${outfit}` : ''].filter(Boolean);
   return bits.length ? `【${player.name}】${bits.join('｜')}` : '';
 }
 
-function buildRenderContext(sessionId, { worldId, selectedIds, worldProfile, nameOf }) {
+function buildRenderContext(sessionId, { worldId, selectedIds, worldProfile, nameOf, userMessage }) {
   const details = getEntityDetails(sessionId, selectedIds);
   const relations = listCurrentRelations(sessionId, selectedIds);
-  const threads = listActiveThreads(sessionId, selectedIds);
+  const threads = listSceneThreads(sessionId, selectedIds, Boolean(userMessage && worldProfile.time));
   const presence = getLatestPresence(sessionId);
   const presenceIds = new Set(presence ? presence.entity_ids : []);
   const fieldValues = getEntityStateValues(sessionId, selectedIds);
@@ -473,8 +464,7 @@ function turnWords(userMessage) {
   return [...words];
 }
 
-function rankByCue(fragments, userMessage) {
-  const words = turnWords(userMessage);
+function rankByCue(fragments, words) {
   const scores = new Map();
   for (const fragment of fragments) {
     if (!fragment.cue) continue;
@@ -482,6 +472,27 @@ function rankByCue(fragments, userMessage) {
     if (hits.length) scores.set(fragment, hits.length);
   }
   return scores;
+}
+
+/** 只用本轮具体事物匹配正文。人名、泛指承诺和明确要求略过的内容不触发旧事。 */
+function expiredLines(threads, byId, words, userMessage, time) {
+  const now = parseWorldDate(time);
+  if (!now || /别提|不提|不要|跳过|略过|不再|别再|忽略|别管|不管|不想|先不|别写/.test(userMessage)) return [];
+  const lines = [];
+  for (const thread of threads) {
+    if (!isPastWorldDeadline(thread.deadline, now)) continue;
+    const people = JSON.parse(thread.participants_json || '[]').map(id => byId.get(id)).filter(Boolean);
+    const names = people.flatMap(e => [e.name, ...JSON.parse(e.aliases_json || '[]')]);
+    const hits = words.filter(w => !/^(承诺|答应|债务|事情|以前|之前|当时|当初|后来|记得|期限|过期)$/.test(w)
+      && !names.some(name => name.includes(w)) && thread.content.includes(w));
+    if (!hits.length) continue;
+    const who = people.length ? `${people.map(e => e.name).join('、')}，` : '';
+    lines.push({
+      hits: hits.length,
+      text: `期限已过：［${thread.kind}］${thread.content}（${who}原期限 ${thread.deadline}，结果未知，勿推断后果）`,
+    });
+  }
+  return lines.sort((a, b) => b.hits - a.hits);
 }
 
 /** 同一份快照可反复试排，按原始顺序输出，不重复查询状态或核验依据。 */
@@ -517,13 +528,36 @@ class StoryStateDraft {
   }
 
   /** 旧前缀的完整渲染就是上限，包含首条事项引入的提示、字段标签与换行。 */
-  fit(remaining, userMessage, renderText) {
+  fit(remaining, userMessage, renderText, expired, byId, time) {
+    const words = expired.length ? turnWords(userMessage) : null;
+    const { packed, ...previous } = this.fitCurrent(remaining, userMessage, renderText, words);
+    if (!packed.length || !words?.length) return previous;
+    const candidates = expiredLines(expired, byId, words, userMessage, time);
+    if (!candidates.length) return previous;
+
+    // 只换掉本轮没问到的可选片段。按旧重排结果而非配置额度计费，留一 token 抵消拼接取整。
+    const matched = rankByCue(packed, words);
+    const priority = packed.filter(f => matched.has(f));
+    const ceiling = countTokens(previous.text) - 1;
+    for (const line of candidates.slice(0, MAX_TRIALS)) {
+      const trial = [...priority, line];
+      if (packFragments(trial, remaining).length !== trial.length) continue;
+      this.fragments.push(line);
+      if (countTokens(renderText(this.render(trial))) > ceiling) continue;
+      const optional = packed.filter(f => !matched.has(f));
+      const result = this.refill(trial, optional, remaining, renderText, ceiling);
+      return { text: result.text, baseline: previous.baseline ?? previous.text };
+    }
+    return previous;
+  }
+
+  fitCurrent(remaining, userMessage, renderText, words) {
     const { fragments } = this;
     const prefix = packFragments(fragments, remaining);
     const original = renderText(this.render(prefix));
-    const unchanged = { text: original };
+    const unchanged = { text: original, packed: prefix };
     if (!userMessage || !prefix.length || prefix.length === fragments.length) return unchanged;
-    const scores = rankByCue(fragments, userMessage);
+    const scores = rankByCue(fragments, words ?? turnWords(userMessage));
     if (!fragments.slice(prefix.length).some((f) => scores.has(f))) return unchanged;
 
     const ranked = [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a));
@@ -536,7 +570,12 @@ class StoryStateDraft {
       }
     }
     if (!priority.some((f) => !prefix.includes(f))) return unchanged;
-    const packed = packFragments([...priority, ...prefix.filter((f) => !priority.includes(f))], remaining, true);
+    const optional = prefix.filter((f) => !priority.includes(f));
+    return { ...this.refill(priority, optional, remaining, renderText, ceiling), baseline: original };
+  }
+
+  refill(priority, optional, remaining, renderText, ceiling) {
+    const packed = packFragments([...priority, ...optional], remaining, true);
     // 片段只增不减；二分找能容纳的最长前缀，避免逐条重算整个输出。
     let low = priority.length;
     let high = packed.length;
@@ -545,7 +584,8 @@ class StoryStateDraft {
       if (countTokens(renderText(this.render(packed.slice(0, mid)))) <= ceiling) low = mid;
       else high = mid - 1;
     }
-    return { text: renderText(this.render(packed.slice(0, low))), baseline: original };
+    const kept = packed.slice(0, low);
+    return { text: renderText(this.render(kept)), packed: kept };
   }
 }
 
@@ -565,7 +605,7 @@ export function compileStoryState(sessionId, opts, renderText) {
 
   const selection = selectRelevantEntities(sessionId, { userMessage, lastAssistant });
   const selectedIds = selection.map((s) => s.entityId).filter((id) => byId.has(id) && byId.get(id).type !== 'player');
-  const ctx = buildRenderContext(sessionId, { worldId, selectedIds, worldProfile, nameOf });
+  const ctx = buildRenderContext(sessionId, { worldId, selectedIds, worldProfile, nameOf, userMessage });
 
   const draft = new StoryStateDraft(headerText, playerLine, selectedIds);
   const { characters, fragments } = draft;
@@ -586,9 +626,11 @@ export function compileStoryState(sessionId, opts, renderText) {
     if (required) remaining -= countTokens(state.header) + countTokens(required);
   });
 
-  fragments.push(...buildRelationLines(ctx.relations, nameOf), ...buildThreadLines(ctx.threads, nameOf, sessionId));
+  const active = ctx.threads.filter(t => t.status === 'active');
+  const expired = ctx.threads.filter(t => t.status === 'expired');
+  fragments.push(...buildRelationLines(ctx.relations, nameOf), ...buildThreadLines(active, nameOf, sessionId));
   fragments.sort((a, b) => a.bucket - b.bucket);
-  return draft.fit(remaining, userMessage, renderText);
+  return draft.fit(remaining, userMessage, renderText, expired, byId, worldProfile.time);
 }
 
 // ============================
