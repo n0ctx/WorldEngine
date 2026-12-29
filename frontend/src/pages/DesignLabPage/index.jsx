@@ -3,7 +3,7 @@
  * 顶部统一切换主题、动效与世界强调色（只是预览），下面分页看真实组件。
  * 这里的切换只是临时预览，不写配置；离开本页时恢复设置里选的主题和动效。
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { getConfig } from '../../core/api/config.js';
 import { DEFAULT_THEME_ID, VISUAL_THEMES, applyThemeCss, applyVisualTheme } from '../../core/visual/visualThemes.js';
 import { useMotion } from '../../core/hooks/useMotion.js';
@@ -49,9 +49,27 @@ function ChipGroup({ label, items, isActive, onSelect }) {
   );
 }
 
+function subscribeEntry(notify) {
+  window.addEventListener('hashchange', notify);
+  window.addEventListener('popstate', notify);
+  return () => {
+    window.removeEventListener('hashchange', notify);
+    window.removeEventListener('popstate', notify);
+  };
+}
+
+function readEntry() {
+  return new URLSearchParams(window.location.search).get('preview') || window.location.hash.slice(1);
+}
+
 export default function DesignLabPage() {
+  const entry = useSyncExternalStore(subscribeEntry, readEntry);
+  return <LabSession key={entry} entry={entry} />;
+}
+
+function LabSession({ entry }) {
   const { reduced, pack } = useMotion();
-  const [tab, setTab] = useState(() => ['#reading', '#harbor'].includes(window.location.hash) ? 'reading' : 'motion');
+  const [tab, setTab] = useState(() => ['reading', 'harbor'].includes(entry) ? 'reading' : 'motion');
   const [accent, setAccent] = useState(ACCENTS[0].color);
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
 
@@ -119,7 +137,7 @@ export default function DesignLabPage() {
         />
       </header>
 
-      <Content />
+      <Content startImmersive={entry === 'harbor'} />
     </div>
   );
 }
