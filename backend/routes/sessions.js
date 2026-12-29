@@ -127,7 +127,7 @@ router.put('/messages/:id', async (req, res) => {
     truncate: () => {
       updated = updateMessageAndDeleteAfter(req.params.id, content);
     },
-  });
+  }, { redoLatestRound: msg.role === 'assistant' && msg.content !== content });
 
   res.json(updated);
 });

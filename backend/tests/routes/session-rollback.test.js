@@ -53,6 +53,43 @@ test('PUT /api/messages/:id 编辑首轮用户消息时状态回到首轮前基�
   assert.deepEqual(sessionWorldValues(session.id), { mood: '"平静"' });
 });
 
+test('PUT /api/messages/:id 只在 AI 回复改动时撤销该轮召回索引、场景和状态', async () => {
+  const { getTurnIndexRows } = await freshImport('backend/db/queries/turn-records.js');
+  const { db } = ctx.sandbox;
+  const world = insertWorld(db);
+  const character = insertCharacter(db, world.id);
+  const session = insertSession(db, { character_id: character.id, world_id: world.id });
+  insertSessionWorldStateValue(db, session.id, world.id, { field_key: 'mood', runtime_value_json: '"m3"' });
+  const replies = [1, 2, 3].map((n) => {
+    const user = insertMessage(db, session.id, { role: 'user', content: `u${n}`, created_at: n * 2 - 1 });
+    const reply = insertMessage(db, session.id, { role: 'assistant', content: `a${n}`, created_at: n * 2 });
+    insertTurnRecord(db, session.id, {
+      round_index: n, user_message_id: user.id, asst_message_id: reply.id,
+      summary: `summary${n}`, scene: `scene${n}`, state_snapshot: worldSnapshot({ mood: `"m${n}"` }),
+    });
+    return reply;
+  });
+  async function edit(reply, content) {
+    const res = await ctx.request(`/api/messages/${reply.id}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).content, content);
+  }
+
+  const index = getTurnIndexRows(session.id);
+  assert.equal(index.length, 3);
+  await edit(replies[2], 'a3');
+  assert.deepEqual(getTurnIndexRows(session.id), index);
+  assert.deepEqual(sessionWorldValues(session.id), { mood: '"m3"' });
+
+  await edit(replies[1], 'a2 new');
+  const messages = db.prepare('SELECT content FROM messages WHERE session_id = ? ORDER BY created_at').all(session.id);
+  assert.deepEqual(messages.map((m) => m.content), ['u1', 'a1', 'u2', 'a2 new']);
+  assert.deepEqual(sessionWorldValues(session.id), { mood: '"m1"' });
+  assert.deepEqual(getTurnIndexRows(session.id), [index[0]]);
+});
+
 test('PUT /api/messages/:id 写作会话按会话所属世界回滚状态', async () => {
   const world = insertWorld(ctx.sandbox.db, { name: 'edit-writing-世界' });
   const session = insertSession(ctx.sandbox.db, { world_id: world.id, mode: 'writing' });
