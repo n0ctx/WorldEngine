@@ -197,15 +197,27 @@ async function rollbackAndProbe(backend, session, fake, args) {
   await fake.idle();
 }
 
-function auxStats(calls) {
-  const aux = {};
-  for (const call of calls.filter((item) => item.kind !== 'main')) {
-    aux[call.kind] ??= { calls: 0, promptTokens: 0, failed: 0 };
-    aux[call.kind].calls += 1;
-    aux[call.kind].promptTokens += call.promptTokens;
-    if (call.failed) aux[call.kind].failed += 1;
+/** 含回退探针和失败请求。仅估算假模型收发的内容，不含输出预留，不代表真实计费。 */
+function providerUsage(calls) {
+  const empty = () => ({ calls: 0, failed: 0, estimatedInputTokens: 0, estimatedOutputTokens: 0 });
+  const total = empty();
+  const byKind = {};
+  for (const call of calls) {
+    byKind[call.kind] ??= empty();
+    for (const stats of [total, byKind[call.kind]]) {
+      stats.calls += 1;
+      stats.failed += Number(call.failed === true);
+      stats.estimatedInputTokens += call.promptTokens;
+      stats.estimatedOutputTokens += call.estimatedOutputTokens;
+    }
   }
-  return aux;
+  return { ...total, byKind };
+}
+
+function auxStats({ main: _main, ...aux }) {
+  return Object.fromEntries(Object.entries(aux).map(([kind, { calls, estimatedInputTokens, failed }]) => [
+    kind, { calls, promptTokens: estimatedInputTokens, failed },
+  ]));
 }
 
 function summarizeRun({ repo, args, corpus, calls, turns }) {
@@ -215,6 +227,7 @@ function summarizeRun({ repo, args, corpus, calls, turns }) {
   const probePrompt = probe?.prompt;
   const keptKeys = new Set(corpus.facts.filter((fact) => fact.round <= args.rollbackTo).map(factKey));
   const undone = corpus.facts.filter((fact) => fact.round > args.rollbackTo && !keptKeys.has(factKey(fact)));
+  const usage = providerUsage(calls);
   const result = {
     repo,
     params: { rounds: args.rounds, budget: args.budget, contextLimit: args.ctx, restartAt: args.restartAt, rollbackTo: args.rollbackTo, seed: args.seed, fail: args.fail ?? null, localRecall: args.localRecall === 1 },
@@ -228,11 +241,12 @@ function summarizeRun({ repo, args, corpus, calls, turns }) {
     maxPromptTokens: Math.max(0, ...mainCalls.map((call) => call.promptTokens)),
     inputTokens: {
       main: mainCalls.reduce((sum, call) => sum + call.promptTokens, 0),
-      all: calls.reduce((sum, call) => sum + call.promptTokens, 0),
+      all: usage.estimatedInputTokens,
     },
     windowViolations: calls.filter((call) => call.promptTokens + call.outputAllowance > args.ctx)
       .map(({ kind, round, promptTokens, outputAllowance }) => ({ kind, round, promptTokens, outputAllowance })),
-    aux: auxStats(calls),
+    providerUsage: usage,
+    aux: auxStats(usage.byKind),
     rollback: {
       probeReachedMain: !!probe,
       undoneFacts: undone.length,

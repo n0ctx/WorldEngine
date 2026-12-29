@@ -5,6 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { buildStoryCorpus } from '../backend/tests/helpers/story-corpus.js';
+import { countTokens } from '../backend/utils/token-counter.js';
+import { startFakeLlm } from './eval-context/fake-llm.mjs';
+
 const root = path.resolve(import.meta.dirname, '..');
 
 function run(t, fail, { repo = root, filename = 'result.json', env = {} } = {}) {
@@ -25,6 +29,11 @@ test('主模型失败仍输出报告，不能把缺失的探针提示词算作�
   assert.match(stderr, /主模型调用失败/);
   const report = JSON.parse(fs.readFileSync(out, 'utf8'));
   assert.equal(report.mainTurnsReached, 4);
+  assert.equal(report.turnMs.firstTextP95, null);
+  assert.equal(report.turnFailures, 4);
+  assert.deepEqual(report.providerUsage.byKind.main, {
+    calls: 5, failed: 5, estimatedInputTokens: report.inputTokens.main, estimatedOutputTokens: 0,
+  });
   assert.deepEqual(report.mainFailedRounds, [1, 2, 3, 4, 999]);
   assert.equal(report.rollback.probeReachedMain, true);
   assert.equal(report.rollback.leakedFacts, null);
@@ -38,8 +47,31 @@ test('故意让辅助调用失败不影响主模型窗口断言', (t) => {
   assert.equal(status, 0, stderr);
   const report = JSON.parse(fs.readFileSync(out, 'utf8'));
   assert.ok(report.aux.index.failed > 0);
+  assert.ok(Number.isFinite(report.turnMs.firstTextP95));
+  const usage = report.providerUsage;
+  assert.equal(usage.failed, report.aux.index.failed);
+  assert.equal(usage.byKind.index.estimatedOutputTokens, 0);
+  assert.equal(usage.calls, 5 + Object.values(report.aux).reduce((sum, item) => sum + item.calls, 0));
+  assert.equal(usage.estimatedInputTokens, report.inputTokens.all);
+  const corpus = buildStoryCorpus({ rounds: 4, seed: 7 });
+  const mainOutput = corpus.rounds.reduce((sum, entry) => sum + countTokens(entry.assistant), countTokens('林遥沉默片刻，夜色渐深。'));
+  assert.equal(usage.byKind.main.estimatedOutputTokens, mainOutput);
+  assert.ok(usage.estimatedOutputTokens > mainOutput);
+  assert.equal(usage.estimatedOutputTokens, Object.values(usage.byKind).reduce((sum, item) => sum + item.estimatedOutputTokens, 0));
   assert.equal(report.rollback.leakedFacts, 0);
   assert.ok(report.rollback.factsKeptAfterRollback.factsKept > 0);
+});
+
+test('压缩输出按实际返回的工具调用估算，不计输出预留', async (t) => {
+  const fake = await startFakeLlm({ corpus: buildStoryCorpus({ rounds: 4, seed: 7 }) });
+  t.after(() => fake.close());
+  const response = await fetch(`http://127.0.0.1:${fake.port}/v1/chat/completions`, {
+    method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: '上下文维护员' }], max_tokens: 4096 }),
+  });
+  const { choices } = await response.json();
+  const tools = choices[0].message.tool_calls;
+  assert.equal(tools[0].function.name, 'compress');
+  assert.equal(fake.calls[0].estimatedOutputTokens, countTokens(JSON.stringify(tools)));
 });
 
 test('评测后端不读写外部指定的数据库、配置或上传目录', (t) => {

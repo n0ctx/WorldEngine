@@ -16,7 +16,7 @@
 import http from 'node:http';
 
 import { scriptedLimit, scriptedSummary } from '../../backend/tests/helpers/story-corpus.js';
-import { countContextTokens } from '../../backend/utils/token-counter.js';
+import { countContextTokens, countTokens } from '../../backend/utils/token-counter.js';
 
 const TIER_OF_LABEL = { 一级: 1, 二级: 2, 三级: 3 };
 const OLD_EVENT_MAX_CHARS = 200;
@@ -198,10 +198,14 @@ export function startFakeLlm({ corpus, contextLimit, failKinds = [] }) {
     calls.push(record);
     if (failKinds.includes(kind)) {
       record.failed = true;
+      record.estimatedOutputTokens = 0; // 500 只返回错误，不生成正文或工具调用。
       sendJson(res, 500, { error: { message: 'scripted failure' } });
       return;
     }
-    sendCompletion(res, body, RESPONDERS[kind](body, allText(body.messages), ctx, record), record.promptTokens);
+    const reply = RESPONDERS[kind](body, allText(body.messages), ctx, record);
+    // 不改变后端收到的模拟 usage；按实际发送的正文或工具调用统一估算。
+    record.estimatedOutputTokens = countTokens(!body.stream && reply.toolCalls ? JSON.stringify(reply.toolCalls) : reply.content);
+    sendCompletion(res, body, reply, record.promptTokens);
   }
 
   const server = http.createServer((req, res) => {
