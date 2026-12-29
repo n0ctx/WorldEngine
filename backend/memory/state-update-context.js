@@ -19,7 +19,7 @@ import { getSessionCharacterStateValuesByCharacterIds } from '../db/queries/sess
 import { getPersonaStateFieldsByWorldId } from '../db/queries/persona-state-fields.js';
 import { getAllPersonaStateValues, getAllPersonaStateValuesByPersonaId } from '../db/queries/persona-state-values.js';
 import { getSessionPersonaStateValues } from '../db/queries/session-persona-state-values.js';
-import { getPersonaById, getPersonaByWorldId } from '../db/queries/personas.js';
+import { getPersonaForSession as resolvePersona } from '../db/queries/personas.js';
 import { setSessionStateBaselineIfAbsent } from '../db/queries/sessions.js';
 
 import { ENTITY_TYPES, getProfileFieldDefinitions, resolveActiveProfileFields } from './state-memory-schema.js';
@@ -280,27 +280,20 @@ export function captureBaselineIfAbsent(sessionId, worldId, characterIds) {
  * 本轮轮号 + 本轮原文（user+assistant 拼接，供 evidence 核验与地点解析用）
  * + 本轮正文生成时命中的非常驻条目（记在本轮 AI 回复上）。
  */
-export function resolveCurrentRound(messages) {
+export function resolveCurrentRound(messages, mode = 'chat') {
   const currentRound = splitRounds(messages).at(-1) ?? null;
   const round = currentRound?.roundIndex ?? 0;
   const roundMessages = currentRound?.messages ?? [];
-  const turnText = roundMessages
-    .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => m.content)
-    .join('\n');
+  // 作者要求可以影响写法，但不能作为角色已知、事件已发生的证据。
+  const evidence = roundMessages.filter(m => m.role === 'assistant' || (mode !== 'writing' && m.role === 'user'));
+  const turnText = evidence.map(m => m.content).join('\n');
   const activatedEntries = roundMessages.findLast((m) => m.role === 'assistant')?.activated_entries ?? [];
-  const evidenceMessageIds = roundMessages
-    .filter((message) => message.role === 'user' || message.role === 'assistant')
-    .map((message) => message.id)
-    .filter(Boolean);
+  const evidenceMessageIds = evidence.map(m => m.id).filter(Boolean);
   return { round, turnText, activatedEntries, evidenceMessageIds };
 }
 
 /** 会话使用的人设：会话指定的人设，否则世界默认人设。 */
-export function resolvePersona(session, worldId) {
-  if (session?.persona_id) return getPersonaById(session.persona_id);
-  return worldId ? getPersonaByWorldId(worldId) : null;
-}
+export { resolvePersona };
 
 /** 建好基础实体：玩家（人设）+ 对话模式主角色（第一个角色卡）；写作模式主角色为 null。 */
 export function resolveBaseEntities({ session, worldId, sessionId, round, characters, isWriting }) {

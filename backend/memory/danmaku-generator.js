@@ -13,7 +13,7 @@ import {
 } from '../db/queries/messages.js';
 import { getSessionById } from '../db/queries/sessions.js';
 import { getCharacterById } from '../db/queries/characters.js';
-import { getPersonaByWorldId } from '../db/queries/personas.js';
+import { getPersonaForSession } from '../db/queries/personas.js';
 import { resolveAuxScope } from '../utils/aux-scope.js';
 import { getConfig } from '../services/config.js';
 import { stripThinkTags } from './title-generation.js';
@@ -38,7 +38,7 @@ function buildPersonaText(sessionId) {
     const worldId = session.world_id
       || (session.character_id ? getCharacterById(session.character_id)?.world_id : null);
     if (!worldId) return '';
-    const persona = getPersonaByWorldId(worldId);
+    const persona = getPersonaForSession(session, worldId);
     if (!persona) return '';
     const parts = [];
     if (persona.name) parts.push(`名字：${persona.name}`);

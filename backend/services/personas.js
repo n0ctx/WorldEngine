@@ -1,7 +1,7 @@
 import {
-  getPersonaByWorldId,
   getPersonasByWorldId,
   getPersonaById,
+  getPersonaForSession,
   createPersona as dbCreatePersona,
   updatePersonaById,
   deletePersonaById,
@@ -18,9 +18,9 @@ import { deleteWritingSession } from './writing-sessions.js';
 const log = createLogger('svc', 'green');
 
 /** 获取激活的 persona，不存在则创建空 persona（兼容旧接口） */
-export function getOrCreatePersona(worldId) {
-  const existing = getPersonaByWorldId(worldId);
-  if (existing) return existing;
+export function getOrCreatePersona(worldId, session) {
+  const existing = getPersonaForSession(session, worldId);
+  if (existing || session?.persona_id) return existing;
   return upsertPersona(worldId, {});
 }
 

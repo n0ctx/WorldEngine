@@ -111,11 +111,15 @@ export function renderStoryStateSection(sessionId, opts, tv) {
 }
 
 /** [10] 长期召回原文；rounds 为长期召回选中的轮号，units 为本轮的轮次单元 */
-export function renderExpandedSection(rounds, units, tv) {
-  const { text: expandedText, hitRounds } = renderRecalledTurns(rounds, units, MEMORY_EXPAND_MAX_TOKENS);
+export function renderExpandedSection(rounds, units, tv, mode) {
+  // 只替换说话人标签，不改写已发表的正文、引号里的模板示例或作者要求。
+  const labels = mode === 'writing'
+    ? { user: '要求', assistant: '正文' }
+    : { user: tv('{{user}}'), assistant: tv('{{char}}') };
+  const { text: expandedText, hitRounds } = renderRecalledTurns(rounds, units, MEMORY_EXPAND_MAX_TOKENS, labels);
   return {
     hitRounds,
-    text: expandedText ? `<expanded_dialogues>\n${tv(expandedText)}\n</expanded_dialogues>` : null,
+    text: expandedText ? `<expanded_dialogues>\n${expandedText}\n</expanded_dialogues>` : null,
   };
 }
 

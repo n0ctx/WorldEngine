@@ -14,7 +14,7 @@ import { getOrCreatePersona } from '../services/personas.js';
 export function resolveSpeakers(session) {
   const character = session?.character_id ? getCharacterById(session.character_id) : null;
   const worldId = character?.world_id ?? session?.world_id;
-  const personaName = (worldId ? getOrCreatePersona(worldId) : null)?.name?.trim();
+  const personaName = (worldId ? getOrCreatePersona(worldId, session) : null)?.name?.trim();
   if (session?.mode === 'writing') {
     const protagonist = personaName ? `玩家扮演的主角叫"${personaName}"；` : '';
     return {

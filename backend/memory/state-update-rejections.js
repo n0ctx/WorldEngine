@@ -18,6 +18,7 @@ const OP_LABELS = {
   correct_profile: '修正档案',
   rename: '改名',
   add_alias: '加别名',
+  belief: '记录角色认知',
   set_state: '设置动态状态',
   clear_state: '清除动态状态',
   upsert_relation: '记录关系',
@@ -59,6 +60,7 @@ function describeMemoryOp(op, index) {
     case 'open_thread':
     case 'update_thread': return joinSummary([label, op.content]);
     case 'set_world': return joinSummary([label, WORLD_PROFILE_LABELS[op.key] ?? op.key]);
+    case 'belief': return joinSummary([label, entityLabel(op.entity, index), op.topic]);
     case 'set_state':
     case 'clear_state': return joinSummary([label, entityLabel(op.entity, index), op.key]);
     default: return joinSummary([label, entityLabel(op.entity, index), op.field && profileFieldLabel(op.entity, op.field, index)]);

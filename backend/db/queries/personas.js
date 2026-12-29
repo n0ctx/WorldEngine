@@ -60,6 +60,13 @@ export function countPersonasByWorldId(worldId) {
 /**
  * 根据 id 获取单条 persona。
  */
+export function getPersonaForSession(session, worldId) {
+  if (!worldId) return null;
+  if (!session?.persona_id) return getPersonaByWorldId(worldId);
+  const bound = getPersonaById(session.persona_id);
+  return bound?.world_id === worldId ? bound : null;
+}
+
 export function getPersonaById(id) {
   return db.prepare('SELECT * FROM personas WHERE id = ?').get(id);
 }

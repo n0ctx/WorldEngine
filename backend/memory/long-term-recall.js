@@ -258,7 +258,7 @@ async function recallLegacyTurns({ sessionId, contextText, scope, recallConfig, 
  * @param {number} [budget]
  * @returns {{ text:string, hitRounds:number[] }}
  */
-export function renderRecalledTurns(rounds, units, budget = MEMORY_EXPAND_MAX_TOKENS) {
+export function renderRecalledTurns(rounds, units, budget = MEMORY_EXPAND_MAX_TOKENS, labels = { user: '{{user}}', assistant: '{{char}}' }) {
   if (!rounds || rounds.length === 0) return { text: '', hitRounds: [] };
   const sections = [];
   const hitRounds = [];
@@ -269,7 +269,7 @@ export function renderRecalledTurns(rounds, units, budget = MEMORY_EXPAND_MAX_TO
     const dateStr = new Date(unit.messages[0].created_at).toISOString().slice(0, 10);
     const originalText = unit.prompt
       .filter((msg) => msg.content)
-      .map((msg) => `${msg.role === 'user' ? '{{user}}' : '{{char}}'}：${msg.content.trimStart()}`)
+      .map((msg) => `${msg.role === 'user' ? labels.user : labels.assistant}：${msg.content.trimStart()}`)
       .join('\n\n');
     const sectionText = `【历史对话原文 · ${dateStr} · 第${round}轮】\n${originalText}`;
     const sectionTokens = countTokens(sectionText);

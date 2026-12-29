@@ -189,7 +189,7 @@ async function buildTurnSections(sessionId, mode, world, character, allWorldEntr
   const triggered = sortTriggeredEntries(entries, ids);
   const scope = options.recallScope;
   const recall = await recallTurns({ sessionId, mode, scope });
-  const expanded = renderExpandedSection(recall.rounds, scope.units, tv);
+  const expanded = renderExpandedSection(recall.rounds, scope.units, tv, mode);
   const sections = [
     compileWorldEntries(triggered, tv),
     { kind: 'recall', text: expanded.text, hits: expanded.hitRounds.length },
@@ -441,7 +441,7 @@ export async function buildWritingPrompt(sessionId, options = {}) {
   const sid = sessionId.slice(0, 8);
   const t0 = Date.now();
 
-  const persona = getOrCreatePersona(world.id);
+  const persona = getOrCreatePersona(world.id, session);
   const personaName = persona?.name || '';
   const tv = writingTemplateVars(world, persona);
 

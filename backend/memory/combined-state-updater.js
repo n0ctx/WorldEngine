@@ -36,11 +36,13 @@ const log = createLogger('all-state');
 
 // ── 主函数 ──────────────────────────────────────────────────────────────────
 
-function buildStateDialogue(messages, primaryName) {
+function buildStateDialogue(messages, primaryName, isWriting = false) {
+  const user = isWriting ? '要求' : '玩家';
+  const assistant = isWriting ? '正文' : primaryName;
   const recentMsgs = messages
     .filter((message) => message.role === 'user' || message.role === 'assistant')
     .slice(-4);
-  const formatMsg = (message) => `${message.role === 'user' ? '玩家' : primaryName}［message_id=${message.id}］：${message.content}`;
+  const formatMsg = (message) => `${message.role === 'user' ? user : assistant}［message_id=${message.id}］：${message.content}`;
   const currentTurn = recentMsgs.slice(-2);
   // length > 2：无论是单条开场白还是完整的上一轮，都纳入"上一轮"
   const prevTurn = recentMsgs.length > 2 ? recentMsgs.slice(0, -2) : [];
@@ -180,7 +182,7 @@ export async function updateAllStates(worldId, characterIds, sessionId) {
   // 状态记忆常开：只要会话有消息就调用。
   const messages = getMessagesBySessionId(sessionId, ALL_MESSAGES_LIMIT, 0).map(toPromptMessage);
   if (messages.length === 0) return;
-  const { round, turnText, activatedEntries, evidenceMessageIds } = resolveCurrentRound(messages);
+  const { round, turnText, activatedEntries, evidenceMessageIds } = resolveCurrentRound(messages, session?.mode);
 
   // ── 确定各类活跃字段 ──
   const targets = loadStateUpdateTargets(worldId, characterIds, world);
@@ -211,7 +213,7 @@ export async function updateAllStates(worldId, characterIds, sessionId) {
   );
 
   // 对话上下文：取最近 4 条（2 轮），分"上一轮"/"本轮"打标签（用第一个角色名，没有则"角色"）
-  const dialogue = buildStateDialogue(messages, characters[0]?.name ?? '角色');
+  const dialogue = buildStateDialogue(messages, characters[0]?.name ?? '角色', isWriting);
 
   // ── 切分稳定前缀 / 动态后缀（prompt caching） ──
   // 必须逐字成为 system 消息内容的前缀，provider 层据此切出可缓存段（参考 assembler.js）。
@@ -253,5 +255,6 @@ export async function updateAllStates(worldId, characterIds, sessionId) {
 }
 
 export const __testables = {
+  buildStateDialogue,
   buildCacheableSystemPrompt,
 };
