@@ -51,7 +51,7 @@ function ChipGroup({ label, items, isActive, onSelect }) {
 
 export default function DesignLabPage() {
   const { reduced, pack } = useMotion();
-  const [tab, setTab] = useState(() => window.location.hash === '#reading' ? 'reading' : 'motion');
+  const [tab, setTab] = useState(() => ['#reading', '#harbor'].includes(window.location.hash) ? 'reading' : 'motion');
   const [accent, setAccent] = useState(ACCENTS[0].color);
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
 
