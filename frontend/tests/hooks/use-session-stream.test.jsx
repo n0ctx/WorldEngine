@@ -12,6 +12,7 @@ function setup() {
       return vi.fn();
     }),
     regenerate: vi.fn(() => vi.fn()),
+    editAndRegenerate: vi.fn(() => vi.fn()),
     stop: vi.fn(),
   };
   const messages = [
@@ -43,10 +44,96 @@ function setup() {
     memory,
   }));
   act(() => hook.result.current.enterSession({ id: 's1' }));
-  return { ...hook, api, streams };
+  return { ...hook, api, streams, messages };
 }
 
 describe('useSessionStream', () => {
+  it('停止重新生成时丢弃半条回复，重新加载服务端保留的历史', async () => {
+    const { result, api, messages } = setup();
+    api.stop.mockResolvedValue({ active: true });
+    act(() => result.current.handleRegenerateMessage('a1'));
+    const callbacks = api.regenerate.mock.calls[0][2];
+    await act(async () => result.current.handleStop());
+    act(() => {
+      callbacks.onAborted({ id: 'partial', content: '尚未写完' });
+      callbacks.onStreamEnd();
+    });
+    expect(messages.map((m) => m.id)).toEqual(['u1', 'a1']);
+    expect(result.current.messageListKey).toBe(1);
+  });
+
+  it('旧回复重新生成失败后，重试仍从原位置开始，不改写最后一轮', () => {
+    const { result, api, messages } = setup();
+    messages.push({ id: 'u2', role: 'user' }, { id: 'a2', role: 'assistant' });
+    act(() => result.current.handleRegenerateMessage('a1'));
+    const callbacks = api.regenerate.mock.calls[0][2];
+    act(() => {
+      callbacks.onError('失败');
+      callbacks.onStreamEnd();
+    });
+    expect(result.current.messageListKey).toBe(1);
+    act(() => result.current.handleRetryAfterError());
+    expect(api.regenerate).toHaveBeenLastCalledWith('s1', 'u1', expect.any(Object));
+  });
+
+  it('从用户消息分支后，续写会生成对应回复，不会续写更早的 AI 消息', async () => {
+    const { result, api, messages } = setup();
+    messages[1].next_options = ['过期选项'];
+    messages.push({ id: 'u2', role: 'user', content: '往右走' });
+    api.recoverStream = vi.fn(async () => null);
+    await act(async () => result.current.handleMessagesLoaded(messages));
+    expect(result.current.currentOptions).toEqual([]);
+    expect(api.regenerate).not.toHaveBeenCalled();
+    act(() => result.current.handleContinue());
+    expect(api.regenerate).toHaveBeenCalledWith('s1', 'u2', expect.any(Object));
+  });
+
+  it('重新生成没有正文时重新加载原文，不展示空消息或无效选项', () => {
+    const { result, api, messages } = setup();
+    act(() => result.current.handleRegenerateMessage('a1'));
+    const callbacks = api.regenerate.mock.calls[0][2];
+    act(() => {
+      callbacks.onDone({ id: 'empty', content: '  ' }, ['错误选项']);
+      callbacks.onStreamEnd();
+    });
+    expect(result.current.messageListKey).toBe(1);
+    expect(result.current.currentOptions).toEqual([]);
+    expect(messages.map((m) => m.id)).toEqual(['u1', 'a1']);
+  });
+
+  it.each([false, true])('编辑重试根据已保存的正文决定是否重新提交编辑：%s', (saved) => {
+    const { result, api, messages } = setup();
+    act(() => result.current.handleEditMessage('u1', '新正文'));
+    const callbacks = api.editAndRegenerate.mock.calls[0][3];
+    act(() => {
+      callbacks.onError('失败');
+      callbacks.onStreamEnd();
+    });
+    const original = messages.shift();
+    messages.length = 0;
+    act(() => result.current.handleRetryAfterError());
+    expect(result.current.errorBubble).toMatchObject({ errorMsg: '失败' });
+    messages.push(saved ? { ...original, content: '新正文' } : original);
+    act(() => result.current.handleRetryAfterError());
+    expect(api.editAndRegenerate).toHaveBeenCalledTimes(saved ? 1 : 2);
+    expect(api.regenerate).toHaveBeenCalledTimes(saved ? 1 : 0);
+  });
+
+  it.each(['aborted', 'empty'])('重连后未完成的重生不追加残留消息：%s', async (kind) => {
+    const { result, api, messages } = setup();
+    api.recoverStream = vi.fn(async () => ({ sessionId: 's1', status: 'running', messages: messages.slice(0, 1) }));
+    api.subscribeStream = vi.fn(() => vi.fn());
+    await act(async () => result.current.handleMessagesLoaded(messages));
+    const callbacks = api.subscribeStream.mock.calls[0][1];
+    act(() => {
+      if (kind === 'aborted') callbacks.onAborted({ id: 'partial', content: '尚未写完' });
+      else callbacks.onDone({ id: 'empty', content: '' });
+      callbacks.onStreamEnd();
+    });
+    expect(result.current.messageListKey).toBe(1);
+    expect(messages.map((m) => m.id)).toEqual(['u1', 'a1']);
+  });
+
   const originals = [{ content: '原回答', options: ['原选项'] }];
 
   it('重新生成失败后显示可复制原文，切换会话后忽略迟到事件', async () => {

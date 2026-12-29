@@ -2,13 +2,16 @@
   "chat": [
     "GET /api/sessions/:sessionId/recover-stream",
     "GET /api/sessions/:sessionId/stream",
+    "GET /api/sessions/:sessionId/versions",
     "POST /api/sessions/:sessionId/chat",
     "POST /api/sessions/:sessionId/continue",
     "POST /api/sessions/:sessionId/edit-assistant",
     "POST /api/sessions/:sessionId/impersonate",
     "POST /api/sessions/:sessionId/regenerate",
     "POST /api/sessions/:sessionId/retitle",
-    "POST /api/sessions/:sessionId/stop"
+    "POST /api/sessions/:sessionId/stop",
+    "POST /api/sessions/:sessionId/versions/fork",
+    "POST /api/sessions/:sessionId/versions/switch"
   ],
   "writing": [
     "DELETE /api/worlds/:worldId/writing-sessions/:sessionId",
@@ -18,6 +21,7 @@
     "GET /api/worlds/:worldId/writing-sessions/:sessionId/messages",
     "GET /api/worlds/:worldId/writing-sessions/:sessionId/recover-stream",
     "GET /api/worlds/:worldId/writing-sessions/:sessionId/stream",
+    "GET /api/worlds/:worldId/writing-sessions/:sessionId/versions",
     "POST /api/worlds/:worldId/writing-sessions",
     "POST /api/worlds/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex/retitle",
     "POST /api/worlds/:worldId/writing-sessions/:sessionId/continue",
@@ -27,6 +31,8 @@
     "POST /api/worlds/:worldId/writing-sessions/:sessionId/regenerate",
     "POST /api/worlds/:worldId/writing-sessions/:sessionId/retitle",
     "POST /api/worlds/:worldId/writing-sessions/:sessionId/stop",
+    "POST /api/worlds/:worldId/writing-sessions/:sessionId/versions/fork",
+    "POST /api/worlds/:worldId/writing-sessions/:sessionId/versions/switch",
     "PUT /api/worlds/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex"
   ]
 }

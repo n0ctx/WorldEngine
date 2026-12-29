@@ -84,7 +84,7 @@ function editSessionUserMessage(messageId, newContent, state) {
     targetSessionId,
     messageId,
     newContent,
-    state.makeCallbacks(runId, targetSessionId)
+    state.makeCallbacks(runId, targetSessionId, null, { afterMessageId: messageId, editedContent: newContent })
   );
 }
 
@@ -96,7 +96,7 @@ function regenerateSessionFrom(afterMessageId, truncateTo, targetSessionId, stat
   state.stopRef.current = state.api.regenerate(
     targetSessionId,
     afterMessageId,
-    state.makeCallbacks(runId, targetSessionId)
+    state.makeCallbacks(runId, targetSessionId, null, { afterMessageId })
   );
 }
 
@@ -135,14 +135,29 @@ function retryLastSessionMessage(state) {
 }
 
 function retrySessionAfterError(state) {
-  const run = beginSessionRun(state);
-  if (!run) return;
-  const { targetSessionId, messages } = run;
+  const targetSessionId = state.sessionIdRef.current;
+  if (state.generating || !targetSessionId) return;
+  const messages = state.messageListRef.current?.messagesRef?.current ?? [];
+  // 重新生成失败时整段历史仍在，不能再用最后一轮推断重试位置。
+  const { afterMessageId, editedContent } = state.errorBubble ?? {};
+  if (afterMessageId) {
+    const index = messages.findIndex((message) => message.id === afterMessageId);
+    if (index < 0) return; // 历史仍在加载，保留重试入口。
+    // 编辑和重生分两步提交。以重新加载的内容为准，避免重复保存同一次编辑。
+    if (editedContent !== undefined && messages[index].content !== editedContent) {
+      editSessionUserMessage(afterMessageId, editedContent, state);
+      return;
+    }
+    state.prepareNewRun();
+    regenerateSessionFrom(afterMessageId, () => messages.slice(0, index + 1), targetSessionId, state);
+    return;
+  }
   let end = messages.length;
   while (end > 0 && messages[end - 1].role === 'assistant') end -= 1;
   const trimmed = messages.slice(0, end);
   const lastUser = [...trimmed].reverse().find((message) => message.role === 'user');
   if (!lastUser) return;
+  state.prepareNewRun();
   regenerateSessionFrom(lastUser.id, () => trimmed, targetSessionId, state);
 }
 
@@ -150,15 +165,20 @@ function continueSessionGeneration(state) {
   const run = beginSessionRun(state);
   if (!run) return;
   const { targetSessionId, messages } = run;
-  const lastAssistant = [...messages].reverse().find((message) => message.role === 'assistant');
-  if (!lastAssistant) return;
+  const tail = messages.at(-1);
+  if (tail?.role === 'user') {
+    // 分支可止于用户消息。此时要接着这条消息生成，而不是改写更早的回复。
+    regenerateSessionFrom(tail.id, (previous) => previous, targetSessionId, state);
+    return;
+  }
+  if (tail?.role !== 'assistant') return;
 
   state.clearOptionsState();
   const continuationToken = state.continuationTokenRef.current + 1;
   state.continuationTokenRef.current = continuationToken;
-  state.continuingMessageIdRef.current = lastAssistant.id;
+  state.continuingMessageIdRef.current = tail.id;
   state.continuingTextRef.current = '';
-  state.setContinuingMessageId(lastAssistant.id);
+  state.setContinuingMessageId(tail.id);
   state.setContinuingText('');
   state.setGenerating(true);
   state.stopRef.current = state.api.continueGeneration(
@@ -340,7 +360,7 @@ function createActionStates({ api, mode, session, generation, messages, view }) 
     stop: stopAction,
     editUser: generationActions,
     regenerate: generationActions,
-    retry: generationActions,
+    retry: { ...generationActions, errorBubble: generation.errorBubble },
     continue: continuationAction,
     impersonate: impersonateAction,
     editAssistant: assistantEditAction,
@@ -381,14 +401,8 @@ export function createSessionStreamActions(getRuntime) {
       return sendSessionMessage(text, [], state.send);
     }),
     handleMessagesLoaded: withRuntime(([loadedMessages], state) => {
-      let lastAssistant = null;
-      for (let index = loadedMessages.length - 1; index >= 0; index -= 1) {
-        if (loadedMessages[index].role === 'assistant') {
-          lastAssistant = loadedMessages[index];
-          break;
-        }
-      }
-      const options = lastAssistant?.next_options;
+      const tail = loadedMessages.at(-1);
+      const options = tail?.role === 'assistant' ? tail.next_options : null;
       if (Array.isArray(options) && options.length > 0) {
         state.messagesLoaded.setCurrentOptions(options);
         state.messagesLoaded.setOptionCollapsed(false);

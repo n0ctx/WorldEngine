@@ -14,6 +14,7 @@ import { useLiveMoment, useMessageBlocks } from '../message/useMessageHooks.js';
 import ThinkBlock from '../message/ThinkBlock.jsx';
 import TokenUsageRow from '../message/TokenUsageRow.jsx';
 import TurnChangeStrip from '../chat/TurnChangeStrip.jsx';
+import { BranchButton } from '../chat/StoryVersions.jsx';
 import { CopyButton, DeleteButton, EditButton, EditConfirmActions, RegenerateButton } from '../message/MessageActions.jsx';
 const REMARK_PLUGINS_W = [remarkGfm];
 const REHYPE_PLUGINS_W = [rehypeRaw, [rehypeSanitize, markdownSanitizeSchema]];
@@ -115,6 +116,7 @@ function WritingMessageItem({
               <>
                 <CopyButton getText={() => content} />
                 {startEdit && <EditButton onClick={startEdit} />}
+                <BranchButton message={message} />
                 {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
               </>
             )}
@@ -191,6 +193,7 @@ function WritingMessageItem({
                         <CopyButton getText={() => content} />
                         <RegenerateButton onClick={() => onRegenerate?.(message.id)} />
                         {startEditAI && <EditButton onClick={startEditAI} label="编辑 AI 回复" />}
+                        <BranchButton message={message} />
                         {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
                       </div>
                     )}

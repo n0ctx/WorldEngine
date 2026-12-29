@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLogger, formatMeta } from '../utils/logger.js';
@@ -44,4 +45,16 @@ db.prepare = (sql) => {
   return stmt;
 };
 
-export default db;
+// 只在重生成装配提示的异步链内切到只读连接及其临时表，不切换全局连接。
+const views = new AsyncLocalStorage();
+export function withStoryView(connection, work) {
+  return views.run(connection, work);
+}
+
+export default new Proxy(db, {
+  get(target, key) {
+    const connection = views.getStore() ?? target;
+    const value = Reflect.get(connection, key, connection);
+    return typeof value === 'function' ? value.bind(connection) : value;
+  },
+});

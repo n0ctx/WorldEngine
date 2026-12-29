@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { stripThinkBlocksFromText } from '../../utils/turn-dialogue.js';
 import db from '../index.js';
 
 /**
@@ -160,20 +159,6 @@ export function getRegenerationTail(sessionId, anchorId) {
       SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND role = 'user'
     ) ORDER BY created_at DESC, rowid DESC LIMIT 1
   `).get(sessionId, anchorId, sessionId)?.id;
-}
-
-// 在截断事务内调用。重试时原回复已不在 messages 中，不能用空数组覆盖上一次备份。
-export function saveRegenerationOriginals(sessionId, anchorId) {
-  const rows = db.prepare(`
-    SELECT m.content, m.next_options FROM messages m JOIN messages a ON a.session_id = m.session_id
-    WHERE a.id = ? AND a.session_id = ? AND a.role = 'user' AND m.role = 'assistant'
-      AND (m.created_at, m.rowid) > (a.created_at, a.rowid)
-    ORDER BY m.created_at, m.rowid
-  `).all(anchorId, sessionId);
-  if (!rows.length) return;
-  const originals = rows.map(({ content, next_options }) => ({ content: stripThinkBlocksFromText(content), options: parseTrimmedStrings(next_options) ?? [] }));
-  db.prepare('INSERT OR REPLACE INTO regeneration_originals (session_id, anchor_id, originals_json) VALUES (?, ?, ?)')
-    .run(sessionId, anchorId, JSON.stringify(originals));
 }
 
 export function getRegenerationOriginals(sessionId, mode) {

@@ -24,7 +24,10 @@ function setup(mode) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ afterMessageId: user.id }),
   });
   const recover = async () => (await (await ctx.request(`${base}/recover-stream`)).json()).task;
-  return { post, recover, session, user };
+  const read = () => db.prepare('SELECT * FROM messages WHERE session_id=? ORDER BY created_at,rowid').all(session.id);
+  const before = read();
+  const unchanged = () => assert.deepEqual(read(), before);
+  return { post, recover, session, user, unchanged };
 }
 
 const originals = [{ content: '  第一答\n', options: ['选项'] }, { content: '第二答', options: [] }];
@@ -35,19 +38,23 @@ function originalEvent(raw) {
 
 for (const mode of ['chat', 'writing']) {
   test(`${mode}: 首字前失败或再次失败后仍能取回原文，成功后清除`, async () => {
-    const { post, recover, session, user } = setup(mode);
+    const { post, recover, session, user, unchanged } = setup(mode);
     const other = setup(mode);
     process.env.MOCK_LLM_STREAM_ERROR = '模型不可用';
     for (let n = 0; n < 2; n++) {
       const raw = await (await post('regenerate')).text();
       assert.match(raw, /模型不可用/);
-      assert.deepEqual(originalEvent(raw)?.originals, originals);
-      assert.deepEqual(db.prepare('SELECT id FROM messages WHERE session_id=?').all(session.id), [{ id: user.id }]);
+      assert.equal(originalEvent(raw), undefined);
+      assert.doesNotMatch(raw, /私密|内层|未结束/);
+      unchanged();
     }
     const store = await import('../../services/session-stream-task-store.js');
     store.__testables.tasks.clear();
     store.hydrateSessionStreamTasks();
-    assert.deepEqual((await recover()).originals, originals);
+    unchanged();
+    assert.equal(await recover(), null);
+    // 兼容 2.0 已截断的旧会话：仍然能读取原文，并随成功提交清理。
+    db.prepare('INSERT INTO regeneration_originals VALUES (?,?,?)').run(session.id, user.id, JSON.stringify(originals));
     assert.equal(await other.recover(), null);
     if (mode === 'writing') {
       const chat = await ctx.request(`/api/sessions/${session.id}/recover-stream`);
@@ -68,8 +75,8 @@ for (const mode of ['chat', 'writing']) {
     assert.equal(await recover(), null);
   });
 
-  test(`${mode}: 思考途中停止不覆盖原稿，有可见正文才保存中断片段`, async () => {
-    const { post, recover } = setup(mode);
+  test(`${mode}: 思考或正文途中停止都保留完整原稿`, async () => {
+    const { post, recover, unchanged } = setup(mode);
     for (const chunk of ['<think>未完成', '<think>完成</think>', '可见正文']) {
       process.env.MOCK_LLM_STREAM_CHUNKS = JSON.stringify([chunk, '尾声']);
       process.env.MOCK_LLM_STREAM_DELAYS = '[0,500]';
@@ -88,16 +95,14 @@ for (const mode of ['chat', 'writing']) {
         if (done) break;
         raw += decoder.decode(value, { stream: true });
       }
-      if (chunk === '可见正文') assert.equal(await recover(), null);
-      else {
-        assert.deepEqual(originalEvent(raw)?.originals, originals);
-        assert.deepEqual((await recover()).originals, originals);
-      }
+      assert.equal(originalEvent(raw), undefined);
+      assert.equal(await recover(), null);
+      unchanged();
     }
   });
 
   test(`${mode}: 首字前停止可以取回原文，删除锚点后不可取回`, async () => {
-    const { post, recover, user, session } = setup(mode);
+    const { post, recover, user, session, unchanged } = setup(mode);
     process.env.MOCK_LLM_STREAM_CHUNKS = '["不应出现"]';
     process.env.MOCK_LLM_STREAM_DELAYS = '[300]';
     const response = await post('regenerate');
@@ -110,7 +115,10 @@ for (const mode of ['chat', 'writing']) {
     }
     assert.equal((await post('regenerate')).status, 409);
     assert.equal((await (await post('stop')).json()).active, true);
-    assert.deepEqual(originalEvent(await response.text())?.originals, originals);
+    assert.equal(originalEvent(await response.text()), undefined);
+    unchanged();
+    assert.equal(await recover(), null);
+    db.prepare('INSERT INTO regeneration_originals VALUES (?,?,?)').run(session.id, user.id, JSON.stringify(originals));
     assert.deepEqual((await recover()).originals, originals);
     db.prepare('DELETE FROM messages WHERE id=?').run(user.id);
     assert.equal(await recover(), null);

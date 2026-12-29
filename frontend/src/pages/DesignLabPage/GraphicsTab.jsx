@@ -19,7 +19,7 @@ const ICON_GROUPS = [
     label: '操作',
     items: {
       IconPencil: '编辑', IconSquarePen: '编辑（带框）', IconUserPen: '代写', IconTrash: '删除', IconPlus: '新建', IconCheck: '确认',
-      IconClose: '关闭', IconEllipsis: '更多', IconRotateCcw: '重新生成', IconRotateCw: '重试', IconFastForward: '续写', IconStop: '停止',
+      IconClose: '关闭', IconEllipsis: '更多', IconRotateCcw: '重新生成', IconRotateCw: '重试', IconBranch: '故事分支', IconFastForward: '续写', IconStop: '停止',
       IconPin: '置顶', IconDownload: '导出', IconUpload: '导入', IconCopy: '复制', IconSettings: '设置', IconSearch: '搜索',
       IconEraser: '清空', IconImagePlus: '添加图片', IconChatPlus: '新对话', IconGrip: '拖动',
     },

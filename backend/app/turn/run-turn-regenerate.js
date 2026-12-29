@@ -1,51 +1,49 @@
-import { getRegenerationOriginals, saveRegenerationOriginals } from '../../services/sessions.js';
-import { getRegenerationTail } from '../../db/queries/messages.js';
-import { createHttpError } from '../shared/http-error.js';
-import { rollbackSession } from '../shared/rollback/rollback-session.js';
+import { getRegenerationTail, updateMessageNextOptions } from '../../db/queries/messages.js';
+import { inStoryView } from '../../db/queries/story-view.js';
+import { getKeywordActiveState, setKeywordActiveState } from '../../db/queries/session-active-entries.js';
+import { getContextState, saveContextState } from '../../db/queries/context-blocks.js';
+import { commitStory } from '../../services/story-versions.js';
+import { rewindStory } from '../shared/rollback/rollback-session.js';
+import { buildTurnContext } from './build-turn-context.js';
 import { runTurnStream } from './run-turn-stream.js';
+import { stripThinkBlocksFromText } from '../../utils/turn-dialogue.js';
+import { ALL_MESSAGES_LIMIT } from '../../utils/constants.js';
 
-/** 重生成：先回滚到目标用户消息之后，再按新一轮生成走完整管线 */
-export async function runTurnRegenerate({
-  mode,
-  sessionId,
-  afterMessageId,
-  emitSse,
-  attachSse,
-  activeStreams,
-}) {
-  const tail = getRegenerationTail(sessionId, afterMessageId);
-  function checkTail() {
-    if (activeStreams.has(sessionId) || !tail || getRegenerationTail(sessionId, afterMessageId) !== tail) {
-      throw createHttpError(409, '会话已变更，请刷新后重试');
-    }
-  }
-  const { stateRolledBack } = await rollbackSession(mode, sessionId, {
-    cleanup: () => {
-      checkTail();
-      return mode.session.cleanupMessagesFrom(afterMessageId);
-    },
-    truncate: () => {
-      checkTail();
-      saveRegenerationOriginals(sessionId, afterMessageId);
-      mode.session.deleteMessagesAfter(afterMessageId);
-    },
-  });
+export async function runTurnRegenerate({ mode, sessionId, afterMessageId, ...io }) {
+  const messages = mode.session.getMessages(sessionId, ALL_MESSAGES_LIMIT, 0);
+  const index = messages.findIndex(m => m.id === afterMessageId && m.role === 'user');
+  if (index < 0) throw new Error('原问题不存在');
+  // 此时只有用户问题，没有旧回答，无须生成重复存档。
+  if (index === messages.length - 1) return runTurnStream({ mode, sessionId, ...io });
 
-  return runTurnStream({
-    mode,
-    sessionId,
-    emitSse(payload, opts) {
-      emitSse(payload, opts);
-      if (payload.assistant || !(payload.type === 'error' || payload.aborted || payload.done)) return;
-      const originals = getRegenerationOriginals(sessionId, mode.id);
-      if (originals) emitSse({
-        type: 'regeneration_originals', originals,
-        error: payload.error || (payload.aborted ? '已停止重新生成' : '未生成新内容'),
-      }, opts);
+  const truncate = () => mode.session.deleteMessagesAfter(afterMessageId);
+  const candidate = {
+    messages: messages.slice(0, index + 1),
+    async prepare(options) {
+      return inStoryView(sessionId, async () => {
+        rewindStory(mode, sessionId, { truncate });
+        const prompt = await buildTurnContext(mode.id, sessionId, options);
+        candidate.keywords = getKeywordActiveState(sessionId);
+        candidate.context = getContextState(sessionId);
+        return prompt;
+      });
     },
-    attachSse,
-    activeStreams,
-    stateRolledBack,
-    regenerating: true,
-  });
+    save(data, options) {
+      if (candidate.signal.aborted || !stripThinkBlocksFromText(data.content).trim()) {
+        throw new Error('未生成有效正文，原稿已保留');
+      }
+      return commitStory(sessionId, { reason: '重新生成前' }, () => {
+        if (getRegenerationTail(sessionId, afterMessageId) !== messages.at(-1).id) {
+          throw new Error('故事已变更，未替换原文');
+        }
+        rewindStory(mode, sessionId, { truncate });
+        setKeywordActiveState(sessionId, candidate.keywords);
+        saveContextState(sessionId, candidate.context);
+        const assistant = mode.session.createMessage(data);
+        if (options.length) updateMessageNextOptions(assistant.id, options);
+        return assistant;
+      });
+    },
+  };
+  return runTurnStream({ mode, sessionId, ...io, candidate });
 }

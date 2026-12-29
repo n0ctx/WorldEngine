@@ -1,6 +1,10 @@
 import db from '../index.js';
 import crypto from 'node:crypto';
 
+export function trimChapterTitles(sessionId, count) {
+  db.prepare('DELETE FROM chapter_titles WHERE session_id=? AND chapter_index>?').run(sessionId, count);
+}
+
 /**
  * 获取指定会话的所有章节标题。
  * @param {string} sessionId

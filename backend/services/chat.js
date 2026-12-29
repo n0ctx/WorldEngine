@@ -249,19 +249,15 @@ export async function processStreamOutput(rawContent, aborted, worldId, sessionI
   content = resolved.content;
   const options = resolved.options;
 
-  // 还没有可展示的替代正文时不能触发原稿清理。
-  if (opts.regenerating && !stripThinkBlocksFromText(content).trim()) {
-    return { savedContent: '', options: [], savedAssistant: null };
-  }
   if (aborted && content) content += '\n\n[已中断]';
 
   let savedAssistant = null;
   if (content) {
     const savedContent = aborted ? content : applyRules(content, 'ai_output', worldId, mode);
-    savedAssistant = createMessageFn({ session_id: sessionId, role: 'assistant', content: savedContent });
+    savedAssistant = createMessageFn({ session_id: sessionId, role: 'assistant', content: savedContent }, options);
     content = savedContent;
     if (savedAssistant && options.length > 0) {
-      updateMessageNextOptions(savedAssistant.id, options);
+      if (!opts.candidate) updateMessageNextOptions(savedAssistant.id, options);
       savedAssistant.next_options = options;
     }
     await runHook('message:assistant:saved', { message: savedAssistant, sessionId, aborted: !!aborted });

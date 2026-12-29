@@ -29,6 +29,9 @@ router.post('/:sessionId/chat', handlers.generate({
 }));
 router.post('/:sessionId/stop', handlers.stop);
 router.post('/:sessionId/regenerate', handlers.regenerate);
+router.get('/:sessionId/versions', handlers.versions);
+router.post('/:sessionId/versions/fork', handlers.fork);
+router.post('/:sessionId/versions/switch', handlers.switchVersion);
 router.post('/:sessionId/continue', handlers.continueTurn);
 router.get('/:sessionId/recover-stream', handlers.recoverStream);
 router.get('/:sessionId/stream', handlers.streamSnapshot);

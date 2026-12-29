@@ -18,7 +18,9 @@ import {
 } from '../services/sessions.js';
 import { getCharacterById } from '../services/characters.js';
 import { getModeForSession } from '../app/modes/index.js';
-import { rollbackSession } from '../app/shared/rollback/rollback-session.js';
+import { storyWriter } from '../app/shared/http/story-handlers.js';
+import { commitStory } from '../services/story-versions.js';
+import { rollbackSession, rewindStory } from '../app/shared/rollback/rollback-session.js';
 import { ALL_MESSAGES_LIMIT } from '../utils/constants.js';
 import { assertExists } from '../utils/route-helpers.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
@@ -99,7 +101,7 @@ router.put('/sessions/:id/title', (req, res) => {
 });
 
 // POST /api/sessions/:id/messages — 创建消息
-router.post('/sessions/:id/messages', (req, res) => {
+router.post('/sessions/:id/messages', storyWriter((req, res) => {
   const session = getSessionById(req.params.id);
   if (!assertExists(res, session, '会话不存在')) return;
   const { role, content } = req.body;
@@ -109,10 +111,10 @@ router.post('/sessions/:id/messages', (req, res) => {
   }
   const msg = createMessage({ session_id: req.params.id, role, content, attachments: req.body.attachments });
   res.status(201).json(msg);
-});
+}, { identify: req => req.params.id }));
 
 // PUT /api/messages/:id — 编辑消息（更新 content 并删除之后的消息）
-router.put('/messages/:id', async (req, res) => {
+router.put('/messages/:id', storyWriter((req, res) => {
   const msg = getMessageById(req.params.id);
   if (!assertExists(res, msg, '消息不存在')) return;
   const { content } = req.body;
@@ -122,18 +124,15 @@ router.put('/messages/:id', async (req, res) => {
   }
 
   let updated;
-  await rollbackSession(getModeForSession(msg.session_id), msg.session_id, {
-    cleanup: () => cleanupMessagesFrom(req.params.id),
-    truncate: () => {
-      updated = updateMessageAndDeleteAfter(req.params.id, content);
-    },
-  }, { redoLatestRound: msg.role === 'assistant' && msg.content !== content });
-
+  commitStory(msg.session_id, { reason: '编辑前' }, () => rewindStory(getModeForSession(msg.session_id), msg.session_id, {
+    truncate: () => { updated = updateMessageAndDeleteAfter(req.params.id, content); },
+    redoLatestRound: msg.role === 'assistant' && msg.content !== content,
+  }));
   res.json(updated);
-});
+}, { identify: req => getMessageById(req.params.id)?.session_id }));
 
 // DELETE /api/sessions/:sessionId/messages/:messageId — 删除单条消息及之后所有内容，回滚状态栏
-router.delete('/sessions/:sessionId/messages/:messageId', async (req, res) => {
+router.delete('/sessions/:sessionId/messages/:messageId', storyWriter(async (req, res) => {
   const { sessionId, messageId } = req.params;
 
   const session = getSessionById(sessionId);
@@ -155,6 +154,6 @@ router.delete('/sessions/:sessionId/messages/:messageId', async (req, res) => {
   await runHook('message:deleted', { id: messageId, sessionId });
 
   res.json({ success: true });
-});
+}));
 
 export default router;

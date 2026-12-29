@@ -765,6 +765,20 @@ svg.we-chat-atmosphere__art {
 
 /* ── Actions ───────────────────────────────────────────── */
 
+.we-message-actions,
+.we-message-actions-buttons {
+  flex-wrap: wrap;
+}
+
+@media (hover: none) {
+  .we-message-row .we-message-actions,
+  .we-writing-annotation .we-message-actions,
+  .we-writing-prose .we-message-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .we-message-actions {
   display: flex;
   align-items: center;
@@ -1215,6 +1229,21 @@ svg.we-chat-atmosphere__art {
   /* 对齐 textarea 右沿：偏移 = 发送键边长 + 输入行 gap */
   margin-right: calc(var(--we-control-h-md) + var(--we-space-sm));
   z-index: var(--we-z-action);
+}
+
+/* 三组操作放不下时，让翻页条独占上排，不盖住左右按钮。 */
+@container (max-width: 440px) {
+  .we-chat-input__toolbar {
+    flex-wrap: wrap;
+  }
+
+  .we-chat-input__toolbar-pager:not(:empty) {
+    position: static;
+    transform: none;
+    flex-basis: 100%;
+    justify-content: center;
+    order: -1;
+  }
 }
 
 /* 回到底部：离开底部时浮在消息区底部正中 */

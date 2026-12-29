@@ -26,7 +26,7 @@ describe('InputBox', () => {
     const onContinue = vi.fn();
     renderInputBox({ onContinue });
 
-    screen.getByRole('button', { name: '续写上一条 AI 回复' }).focus();
+    screen.getByRole('button', { name: '续写故事或回复最后一条消息' }).focus();
     await user.keyboard('{Enter}');
 
     expect(onContinue).toHaveBeenCalledTimes(1);

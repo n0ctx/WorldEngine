@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import SeamlessEditableSurface from '../../../../shared/SeamlessEditableSurface.jsx';
 import ActivatedEntriesRow from '../message/ActivatedEntriesRow.jsx';
 import TokenUsageRow from '../message/TokenUsageRow.jsx';
+import { BranchButton } from './StoryVersions.jsx';
 import { CopyButton, DeleteButton, EditButton, EditConfirmActions, RegenerateButton } from '../message/MessageActions.jsx';
 import { AssistantMessageContent, AttachmentThumbnail, MessageTime } from './MessageItemShared.jsx';
 import TurnChangeStrip from './TurnChangeStrip.jsx';
@@ -21,7 +22,7 @@ function AssistantMessageActions({
   isGreeting,
   showActivatedEntries,
 }) {
-  if (isGreeting) return null;
+  if (isGreeting) return <div className="we-message-actions"><BranchButton message={message} /></div>;
 
   return (
     <div className="we-message-actions">
@@ -33,6 +34,7 @@ function AssistantMessageActions({
           <CopyButton getText={() => displayContent} />
           <RegenerateButton onClick={() => onRegenerate(message.id)} />
           {startEditAI && <EditButton onClick={startEditAI} label="编辑 AI 回复" />}
+          <BranchButton message={message} />
           {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
         </div>
       )}

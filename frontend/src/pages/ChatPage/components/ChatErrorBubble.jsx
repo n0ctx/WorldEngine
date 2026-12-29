@@ -5,7 +5,10 @@ import CharacterSeal from '../../../components/chat/CharacterSeal.jsx';
 import RegenerationOriginals from '../../../components/chat/RegenerationOriginals.jsx';
 import GenerationErrorText from '../../../components/chat/GenerationErrorText.jsx';
 
-export default function ChatErrorBubble({ character, errorBubble, generating, onRetry, motionPrefs }) {
+import { useMotion } from '../../../core/hooks/useMotion.js';
+
+export default function ChatErrorBubble({ character, errorBubble, generating, onRetry }) {
+  const motionPrefs = useMotion();
   return (
     <AnimatePresence>
       {errorBubble && !generating && (

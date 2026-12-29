@@ -13,8 +13,13 @@ import { useWorld } from '../../core/hooks/useWorld.js';
 import { useWritingStream } from './hooks/useWritingStream.js';
 import WritingSpaceConversationPane from './components/WritingSpaceConversationPane.jsx';
 import { useWritingSpaceLifecycle, useWritingSpaceMode } from './hooks/useWritingSpaceLifecycle.js';
+import { StoryVersions, VersionedStoryPage } from '../../components/chat/StoryVersions.jsx';
 
 export default function WritingSpacePage() {
+  return <VersionedStoryPage page={StorySession} />;
+}
+
+function StorySession({ reloadStory }) {
   const { worldId } = useParams();
   const config = usePageConfig('writing');
   useWritingSpaceMode();
@@ -57,14 +62,21 @@ export default function WritingSpacePage() {
       rightActions={<SessionTools sessionId={currentSession?.id} worldId={worldId} />}
       recall={{ memoryRecalling, memoryWriting, recallSummary }}
       main={(
-        <WritingSpaceConversationPane
+        <StoryVersions
+          sessionId={currentSession?.id}
           worldId={worldId}
-          world={world}
-          config={config}
-          pageState={pageState}
-          lifecycle={lifecycle}
-          stream={stream}
-        />
+          disabled={stream.generating || stream.impersonating || !!pendingSessionId}
+          reloadStory={reloadStory}
+        >
+          <WritingSpaceConversationPane
+            worldId={worldId}
+            world={world}
+            config={config}
+            pageState={pageState}
+            lifecycle={lifecycle}
+            stream={stream}
+          />
+        </StoryVersions>
       )}
       right={(
         <NearbyPanel

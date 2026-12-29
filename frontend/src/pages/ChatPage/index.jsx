@@ -7,14 +7,17 @@ import { usePageConfig } from '../../core/hooks/usePageConfig.js';
 import { useConversationPageState } from '../../core/hooks/useConversationPageState.js';
 import { useChatStream } from './hooks/useChatStream.js';
 import { useChatPageCharacter, useChatPageSession } from './hooks/useChatPageSession.js';
-import { useMotion } from '../../core/hooks/useMotion.js';
 import { useWorld } from '../../core/hooks/useWorld.js';
 import { chatStorylineTitle } from '../../core/hooks/storyline.js';
 import ChatPageShell from './components/ChatPageShell.jsx';
 import ChatConversationPane from './components/ChatConversationPane.jsx';
+import { StoryVersions, VersionedStoryPage } from '../../components/chat/StoryVersions.jsx';
 
 export default function ChatPage() {
-  const motionPrefs = useMotion();
+  return <VersionedStoryPage page={StorySession} />;
+}
+
+function StorySession({ reloadStory }) {
   const { characterId } = useParams();
 
   const { chapterTurnSize, pageTurnSize } = usePageConfig();
@@ -68,17 +71,22 @@ export default function ChatPage() {
       memoryRecall={{ memoryRecalling, memoryWriting, recallSummary }}
       onDiaryInject={stream.setPendingDiaryInject}
       main={(
-        <ChatConversationPane
-          character={character}
-          world={world}
-          persona={persona}
-          currentSession={stream.currentSession}
-          currentSessionId={currentSessionId}
-          config={{ chapterTurnSize, pageTurnSize }}
-          pageState={{ pageInfo, setPageInfo, inputBoxRef, messageListRef }}
-          stream={stream}
-          motionPrefs={motionPrefs}
-        />
+        <StoryVersions
+          sessionId={currentSessionId}
+          disabled={stream.generating || stream.impersonating}
+          reloadStory={reloadStory}
+        >
+          <ChatConversationPane
+            character={character}
+            world={world}
+            persona={persona}
+            currentSession={stream.currentSession}
+            currentSessionId={currentSessionId}
+            config={{ chapterTurnSize, pageTurnSize }}
+            pageState={{ pageInfo, setPageInfo, inputBoxRef, messageListRef }}
+            stream={stream}
+          />
+        </StoryVersions>
       )}
     />
   );

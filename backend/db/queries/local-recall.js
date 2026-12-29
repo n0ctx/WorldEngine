@@ -4,8 +4,9 @@ import { lexicalTerms } from '../../utils/lexical-terms.js';
 const MAX_QUERY_TERMS = 128;
 
 function ensureSchema() {
+  const schema = db.readonly ? 'temp.' : '';
   db.exec(`
-    CREATE TABLE IF NOT EXISTS local_recall_documents (
+    CREATE TABLE IF NOT EXISTS ${schema}local_recall_documents (
       session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
       round_index INTEGER NOT NULL,
       source_digest TEXT NOT NULL,
@@ -13,7 +14,7 @@ function ensureSchema() {
       doc_length INTEGER NOT NULL,
       PRIMARY KEY (session_id, round_index)
     );
-    CREATE TABLE IF NOT EXISTS local_recall_terms (
+    CREATE TABLE IF NOT EXISTS ${schema}local_recall_terms (
       session_id TEXT NOT NULL,
       round_index INTEGER NOT NULL,
       term TEXT NOT NULL,
@@ -21,7 +22,7 @@ function ensureSchema() {
       PRIMARY KEY (session_id, round_index, term),
       FOREIGN KEY (session_id, round_index) REFERENCES local_recall_documents(session_id, round_index) ON DELETE CASCADE
     );
-    CREATE INDEX IF NOT EXISTS idx_local_recall_terms_lookup
+    CREATE INDEX IF NOT EXISTS ${schema}idx_local_recall_terms_lookup
       ON local_recall_terms(session_id, term, round_index);
   `);
 }

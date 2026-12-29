@@ -39,7 +39,8 @@ export function finalizeSessionStream(runId, state) {
   state.stopRef.current = null;
 
   const wasAborted = state.abortedRef.current;
-  const finalOptions = wasAborted
+  const needsReload = !wasContinuing && !appendedAssistant;
+  const finalOptions = wasAborted || needsReload
     ? []
     : (state.options.pendingOptionsRef.current.length > 0
       ? state.options.pendingOptionsRef.current
@@ -54,5 +55,8 @@ export function finalizeSessionStream(runId, state) {
   state.options.pendingOptionsRef.current = [];
   state.options.streamingOptionsRef.current = [];
   state.abortedRef.current = false;
-  if (!wasContinuing && !appendedAssistant && !wasAborted) state.refreshMessages();
+  if (needsReload) {
+    state.options.setCurrentOptions([]);
+    state.refreshMessages();
+  }
 }

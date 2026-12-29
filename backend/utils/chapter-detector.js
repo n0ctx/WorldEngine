@@ -13,7 +13,7 @@ import { CHAPTER_MESSAGE_SIZE, resolveChapterMessageSize } from './constants.js'
  * @param {number} [chapterTurnSize]  每章轮数；省略时使用默认 CHAPTER_TURN_SIZE
  * @returns {Array<{chapterIndex: number, startIdx: number, messages: Array}>}
  */
-function groupIntoChapters(messages, chapterTurnSize) {
+export function groupIntoChapters(messages, chapterTurnSize) {
   if (!messages || messages.length === 0) return [];
   const threshold = chapterTurnSize == null ? CHAPTER_MESSAGE_SIZE : resolveChapterMessageSize(chapterTurnSize);
 

@@ -18,7 +18,6 @@ export default function ChatConversationPane({
   config,
   pageState,
   stream,
-  motionPrefs,
 }) {
   const { chapterTurnSize, pageTurnSize } = config;
   const { pageInfo, setPageInfo, inputBoxRef, messageListRef } = pageState;
@@ -75,7 +74,6 @@ export default function ChatConversationPane({
         errorBubble={stream.errorBubble}
         generating={stream.generating}
         onRetry={stream.handleRetryAfterError}
-        motionPrefs={motionPrefs}
       />
 
       {/* Provider 安全信号横幅（紧邻输入框上方，role=alert 自动朗读） */}

@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import SeamlessEditableSurface from '../../../../shared/SeamlessEditableSurface.jsx';
+import { BranchButton } from './StoryVersions.jsx';
 import { CopyButton, DeleteButton, EditButton, EditConfirmActions } from '../message/MessageActions.jsx';
 import { AttachmentThumbnail, MarkdownContent, MessageTime } from './MessageItemShared.jsx';
 
@@ -65,6 +66,7 @@ export default function UserMessageRow({
                 <MessageTime createdAt={message.created_at} />
                 <CopyButton getText={() => message.content} />
                 <EditButton onClick={startEdit} />
+                <BranchButton message={message} />
                 {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
               </>
             )}

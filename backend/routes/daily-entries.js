@@ -13,7 +13,7 @@ import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSessionById } from '../db/queries/sessions.js';
-import { getDailyEntriesBySessionId } from '../db/queries/daily-entries.js';
+import { getDailyEntriesBySessionId, getDiaryBody } from '../db/queries/daily-entries.js';
 import { assertExists } from '../utils/route-helpers.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
 import { DATA_ROOT } from '../utils/data-dir.js';
@@ -42,6 +42,9 @@ router.get('/:sessionId/daily-entries/:dateStr', (req, res) => {
   const session = getSessionById(sessionId);
   if (!assertExists(res, session, '会话不存在')) return;
 
+  const entry = getDiaryBody(sessionId, dateStr);
+  if (entry?.body != null) return res.json({ content: entry.body });
+  if (!/^[\w-]+$/.test(sessionId) || !/^[\d-]+$/.test(dateStr)) return res.status(404).json({ error: '日记文件不存在' });
   const filePath = path.join(DATA_ROOT, 'daily', sessionId, `${dateStr}.md`);
   if (!fs.existsSync(filePath)) {
     log.warn(`daily-entries.not_found ${formatMeta({ method: req.method, path: req.path, id: `${sessionId}/${dateStr}` })}`);

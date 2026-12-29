@@ -281,6 +281,7 @@ export async function checkAndGenerateDiary(sessionId, roundIndex) {
     session_id: sessionId,
     date_str: prevDateStr,
     date_display: prevDateDisplay,
+    body: diaryContent,
     summary,
     triggered_by_round_index: roundIndex,
   });

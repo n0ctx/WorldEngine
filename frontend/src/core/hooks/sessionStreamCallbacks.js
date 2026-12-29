@@ -143,6 +143,7 @@ export function createSessionStreamCallbacks({
   runId,
   sessionIdHint = null,
   continuationToken = null,
+  regeneration = null,
   identity,
   text,
   options,
@@ -169,7 +170,10 @@ export function createSessionStreamCallbacks({
   return {
     onDelta: (delta) => handleDelta(isLive, isContinuation, text, options, delta),
     onUserSaved: (realId) => handleUserSaved(isLive, messages, realId),
-    onDone: (assistant, finalOptions) => handleDone(isLive, isContinuation, runId, messages.streamingKey, text, options, messages, entries, memory, setGenerating, assistant, finalOptions),
+    onDone: (assistant, finalOptions) => {
+      if (regeneration && !assistant?.content?.trim()) return;
+      handleDone(isLive, isContinuation, runId, messages.streamingKey, text, options, messages, entries, memory, setGenerating, assistant, finalOptions);
+    },
     onEntriesActivated: (activatedEntries) => {
       if (!isLive()) return;
       entries.pendingEntriesRef.current = Array.isArray(activatedEntries) ? activatedEntries : [];
@@ -178,12 +182,15 @@ export function createSessionStreamCallbacks({
     onSuggestionFallbackStarted: () => handleSuggestionFallback(isLive, mode, 'started'),
     onSuggestionFallbackSucceeded: () => handleSuggestionFallback(isLive, mode, 'succeeded'),
     onSuggestionFallbackFailed: () => handleSuggestionFallback(isLive, mode, 'failed'),
-    onAborted: (assistant) => handleAborted(isLive, isContinuation, text, options, messages, memory, assistant),
+    // 重生中断时服务端保留旧历史，半条回复不能当作新消息追加。
+    onAborted: (assistant) => handleAborted(isLive, isContinuation, text, options, messages, memory, regeneration ? null : assistant),
     onEvent: (event) => {
       if (event.type !== 'regeneration_originals' || !isLive() || !isSameSession()) return;
       setErrorBubble({ errorMsg: event.error, originals: event.originals });
     },
-    onError: (err) => handleError(isLive, isContinuation, text, setErrorBubble, setGenerating, stopRef, mode, err),
+    onError: (err) => handleError(isLive, isContinuation, text, (error) => {
+      setErrorBubble(regeneration ? { ...error, ...regeneration } : error);
+    }, setGenerating, stopRef, mode, err),
     onTitleUpdated: (title) => handleTitleUpdated(callbackSessionId, isSameSession, session.sessionListBridge, session.setCurrentSession, title),
     onStateQueued: () => {
       if (isSameSession()) signalState('queued');

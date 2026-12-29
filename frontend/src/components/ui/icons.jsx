@@ -74,6 +74,11 @@ export const IconRotateCw = makeIcon([
   { d: 'M21 4.5 14.5 0.75v7.5Z', accent: true, fill: true },
 ]);
 
+export const IconBranch = makeIcon([
+  { d: 'M6 20V4m-3 3 3-3 3 3' },
+  { d: 'M6 17c0-6 12-2 12-10V4m-3 3 3-3 3 3', accent: true },
+]);
+
 export const IconFastForward = makeIcon([
   { d: 'M2.5 5.5 11.5 12l-9 6.5Z', fill: true },
   { d: 'M12.5 5.5 21.5 12l-9 6.5Z', accent: true, fill: true },

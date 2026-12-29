@@ -66,12 +66,13 @@ export async function runStreamLifecycle({
     }
   }
 
-  return onDone({
-    sid,
-    setup,
-    fullContent,
-    aborted,
-    streamState,
-    controller,
-  });
+  try {
+    return await onDone({
+      sid, setup, fullContent, aborted: aborted || controller.signal.aborted, streamState, controller,
+    });
+  } catch (err) {
+    streamState.clear();
+    if (!onError) throw err;
+    return onError({ err, sid, setup, fullContent: '', streamState, controller });
+  }
 }

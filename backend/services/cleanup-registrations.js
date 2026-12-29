@@ -17,18 +17,24 @@ import {
   getSessionIdsByCharacterId,
   getSessionIdsByWorldId,
 } from '../db/queries/characters.js';
+import { listVersionAttachmentReferences } from '../db/queries/story-versions.js';
 import { listWorldImageReferences } from '../db/queries/worlds.js';
 
 registerOnDelete('message', async (mid) => {
-  await unlinkUploadFiles(getAttachmentsByMessageId(mid));
+  const files = getAttachmentsByMessageId(mid);
+  if (!files.length) return;
+  const archived = new Set(listVersionAttachmentReferences().map(r => fileKey(r.file)));
+  await unlinkUploadFiles(files.filter(file => !archived.has(fileKey(file))));
 });
 
 registerOnDelete('session', async (sid) => {
   await unlinkUploadFiles(getAttachmentsBySessionId(sid));
+  await cleanupVersions(new Set([sid]));
 });
 
 registerOnDelete('character', async (cid) => {
   await unlinkUploadFiles(getAttachmentsByCharacterId(cid));
+  await cleanupVersions(new Set(getSessionIdsByCharacterId(cid)));
 });
 
 registerOnDelete('character', async (cid) => {
@@ -82,6 +88,16 @@ function isRegularUpload(file) {
   return isRealDirectory(path.dirname(absolute)) && fileInfo(absolute)?.isFile();
 }
 
+async function cleanupVersions(ids) {
+  const archived = listVersionAttachmentReferences();
+  const keep = new Set(archived.filter(r => !ids.has(r.sessionId)).map(r => fileKey(r.file)));
+  for (const ref of archived) {
+    if (ids.has(ref.sessionId) && ownsAttachment(ref) && !keep.has(fileKey(ref.file)) && isRegularUpload(ref.file)) {
+      await unlinkUploadFile(ref.file);
+    }
+  }
+}
+
 export function prepareWorldCleanup(worldId) {
   const sessions = new Set(getSessionIdsByWorldId(worldId));
   const owned = new Set();
@@ -91,7 +107,7 @@ export function prepareWorldCleanup(worldId) {
       if (typeof image.file === 'string') shared.add(fileKey(image.file));
     } else if (ownsImage(image)) owned.add(image.file);
   }
-  for (const attachment of listAttachmentReferences()) {
+  for (const attachment of [...listAttachmentReferences(), ...listVersionAttachmentReferences()]) {
     if (!sessions.has(attachment.sessionId)) shared.add(fileKey(attachment.file));
     else if (ownsAttachment(attachment)) owned.add(attachment.file);
   }

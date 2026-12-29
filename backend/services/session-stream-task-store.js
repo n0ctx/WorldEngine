@@ -98,6 +98,13 @@ function writeSse(res, payload) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
 }
 
+export function clearStoryStream(sessionId) {
+  cancelProgressFlush(sessionId);
+  tasks.delete(sessionId);
+  deleteSessionStreamTask(sessionId);
+  closeSessionStreamSse(sessionId);
+}
+
 export function hydrateSessionStreamTasks() {
   const rows = listSessionStreamTasks();
   let restored = 0;
@@ -106,6 +113,12 @@ export function hydrateSessionStreamTasks() {
   // 收集要 purge 的 sessionId，循环结束后一次性批量删除，避免循环内逐行 DELETE
   const toPurge = [];
   for (const row of rows) {
+    // 候选稿的消息仅用于流式显示。重启时以事务中实际提交的故事为准。
+    if (row.id.startsWith('candidate-')) {
+      toPurge.push(row.sessionId);
+      tasks.delete(row.sessionId);
+      continue;
+    }
     const task = cloneTask(row);
     if (ACTIVE_STREAM_TASK_STATUSES.has(task.status)) {
       task.status = 'failed';
@@ -195,13 +208,14 @@ export function createSessionStreamTask({
   mode,
   messages,
   continuingMessageId = null,
+  candidate = false,
 }) {
   const now = Date.now();
   const priorGen = tasks.get(sessionId)?.gen ?? getSessionStreamTask(sessionId)?.gen ?? 0;
   const gen = priorGen + 1;
   supersedePriorTask(sessionId, gen);
   const task = {
-    id: `stream-${randomUUID().slice(0, 8)}`,
+    id: `${candidate ? 'candidate' : 'stream'}-${randomUUID().slice(0, 8)}`,
     gen,
     sessionId,
     mode,

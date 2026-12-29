@@ -91,6 +91,26 @@ CREATE TABLE IF NOT EXISTS sessions (
   updated_at          INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS story_versions (
+  id            TEXT PRIMARY KEY,
+  session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  label         TEXT NOT NULL,
+  preview       TEXT NOT NULL,
+  message_count INTEGER NOT NULL,
+  created_at    INTEGER NOT NULL,
+  pending       INTEGER NOT NULL DEFAULT 0,
+  snapshot      BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_story_versions_session ON story_versions(session_id, pending, created_at);
+
+-- 清理附件时无需解压所有版本；同一消息可同时存在于多个版本中。
+CREATE TABLE IF NOT EXISTS story_version_attachments (
+  version_id  TEXT NOT NULL REFERENCES story_versions(id) ON DELETE CASCADE,
+  message_id  TEXT NOT NULL,
+  attachments TEXT NOT NULL,
+  PRIMARY KEY (version_id, message_id)
+);
+
 CREATE TABLE IF NOT EXISTS messages (
   id             TEXT PRIMARY KEY,
   session_id     TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
@@ -579,6 +599,9 @@ export function initSchema(db) {
     MIGRATIONS[step](db);
     db.pragma(`user_version = ${step + 1}`);
   }
+  // 旧库也能直接启用版本切换；没有正文的旧日记仍从文件读取。
+  addColumn(db, 'daily_entries', 'body', 'TEXT');
+  addColumn(db, 'sessions', 'story_label', 'TEXT');
   db.exec(INDEXES);
 }
 

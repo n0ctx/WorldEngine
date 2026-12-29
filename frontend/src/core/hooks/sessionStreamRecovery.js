@@ -90,7 +90,8 @@ export async function recoverSessionStream(targetSessionId, state) {
     const runId = state.streamRunIdRef.current + 1;
     state.streamRunIdRef.current = runId;
     state.recoveryStopRef.current = state.api.subscribeStream(targetSessionId, {
-      ...state.makeCallbacks(runId, targetSessionId),
+      // 断点快照不区分普通生成和重生。中断或空回复以服务端历史为准，不追加残片。
+      ...state.makeCallbacks(runId, targetSessionId, null, task.continuingMessageId ? null : {}),
       onStreamSnapshot: (snapshot) => {
         if (snapshot && state.sessionIdRef.current === targetSessionId) state.applySnapshot(snapshot);
       },

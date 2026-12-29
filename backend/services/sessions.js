@@ -118,7 +118,7 @@ export function getMessageById(id) {
   return dbGetMessageById(id);
 }
 
-export { saveRegenerationOriginals, getRegenerationOriginals } from '../db/queries/messages.js';
+export { getRegenerationOriginals } from '../db/queries/messages.js';
 
 export function getMessagesBySessionId(sessionId, limit, offset) {
   return dbGetMessagesBySessionId(sessionId, limit, offset);

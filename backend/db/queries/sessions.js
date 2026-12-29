@@ -166,6 +166,10 @@ export function getSessionsByWorldId(worldId, limit = 50, activePersonaId = null
 /**
  * 更新会话标题
  */
+export function setStoryLabel(id, label) {
+  db.prepare('UPDATE sessions SET story_label=?, updated_at=? WHERE id=?').run(label, Date.now(), id);
+}
+
 export function updateSessionTitle(id, title) {
   db.prepare('UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?').run(title, Date.now(), id);
   return getSessionById(id);

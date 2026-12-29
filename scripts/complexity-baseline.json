@@ -7,7 +7,7 @@
     "assistant/server/proposal-entry-ops.js#normalizeEntryOp": 46,
     "assistant/server/routes.js#(顶层)>post": 34,
     "backend/app/shared/http/create-turn-handlers.js#createStreamHandlers": 31,
-    "backend/app/shared/http/create-turn-handlers.js#createTurnHandlers": 46,
+    "backend/app/shared/http/create-turn-handlers.js#createTurnHandlers": 39,
     "backend/db/queries/provider-safety-events.js#insertProviderSafetyEvent": 33,
     "backend/llm/index.js#prepareCall": 33,
     "backend/llm/providers/_shared/provider-safety-signals.js#extractOpenAICompatibleSignal": 70,

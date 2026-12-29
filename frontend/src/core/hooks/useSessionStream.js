@@ -232,11 +232,12 @@ export function useSessionStream({
   }, [isCurrentStreamRun, stopMemoryRecalling, stopMemoryWriting, messageListRef, setCurrentOptions]);
 
   // 将本轮身份与 hook 运行时状态绑定到 SSE 事件处理器。
-  function makeCallbacks(runId, sessionIdHint = null, continuationToken = null) {
+  function makeCallbacks(runId, sessionIdHint = null, continuationToken = null, regeneration = null) {
     return createSessionStreamCallbacks({
       runId,
       sessionIdHint,
       continuationToken,
+      regeneration,
       mode,
       extraCallbacks,
       finalizeStream,
@@ -309,6 +310,7 @@ export function useSessionStream({
       },
       generation: {
         generating,
+        errorBubble,
         impersonating,
         setImpersonating,
         invalidateCurrentRun,

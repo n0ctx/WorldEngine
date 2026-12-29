@@ -1,3 +1,4 @@
+import { trimFutureMetadata } from '../../../services/story-versions.js';
 import { deleteDailyEntriesAfterRound, getDailyEntriesAfterRound } from '../../../db/queries/daily-entries.js';
 import {
   deleteTurnRecordsAfterRound,
@@ -5,7 +6,6 @@ import {
 } from '../../../db/queries/turn-records.js';
 import { rollbackContextBlocks } from '../../../db/queries/context-blocks.js';
 import { withSessionStateTransaction } from '../../../db/queries/session-state-batch.js';
-import { getSessionStateBaseline } from '../../../db/queries/sessions.js';
 import { rollbackStateMemory } from '../../../db/queries/state-memory.js';
 import { clearPending, waitForQueueIdle } from '../../../utils/async-queue.js';
 import { ALL_MESSAGES_LIMIT } from '../../../utils/constants.js';
@@ -36,7 +36,23 @@ export async function rollbackSession(mode, sessionId, { cleanup, truncate }, { 
   await waitForQueueIdle(sessionId);
   await cleanup?.();
 
-  const { stateRolledBack, diaryDates } = withSessionStateTransaction(() => {
+  const { stateRolledBack, diaryDates } = rewindStory(mode, sessionId, { truncate, redoLatestRound });
+
+  clearPending(sessionId, 4);
+  log.info(`QUEUE CLEAR  ${formatMeta({ session: sid, threshold: 4 })}`);
+
+  for (const date of diaryDates) {
+    deleteDiaryFile(sessionId, date);
+  }
+
+  return { stateRolledBack };
+}
+
+// 只改数据库，供临时视图和版本提交复用；不清理文件，不等待异步任务。
+export function rewindStory(mode, sessionId, { truncate, redoLatestRound = false } = {}) {
+  const log = mode.log;
+  const sid = sessionId.slice(0, 8);
+  return withSessionStateTransaction(() => {
     truncate?.();
 
     // 只保留已完成的轮次：末尾是用户消息（重生成 / 编辑）时该轮待重做，末尾是 AI 回复（删除消息后）时各轮都完整；
@@ -47,6 +63,7 @@ export async function rollbackSession(mode, sessionId, { cleanup, truncate }, { 
       ? roundCount
       : Math.max(0, roundCount - 1);
 
+    trimFutureMetadata(sessionId, mode.id, remaining, keptRounds);
     deleteTurnRecordsAfterRound(sessionId, keptRounds);
     rollbackContextBlocks(sessionId, keptRounds);
     log.info(`TURN-RECORD TRUNCATE  ${formatMeta({ session: sid, keepUntilRound: keptRounds })}`);
@@ -56,13 +73,13 @@ export async function rollbackSession(mode, sessionId, { cleanup, truncate }, { 
     const dates = getDailyEntriesAfterRound(sessionId, keptRounds + 1).map((entry) => entry.date_str);
     deleteDailyEntriesAfterRound(sessionId, keptRounds + 1);
 
-    const { worldId, characterIds } = mode.resolveScope(sessionId);
+    const { worldId, characterIds, session } = mode.resolveScope(sessionId);
     if (!worldId) return { stateRolledBack: false, diaryDates: dates };
 
     // 优先用残留轮次快照；回滚到零残留（重生成首轮）时无轮次快照，
     // 退回首轮前基线（保住手动预设、丢弃被重生成轮次的污染）；二者皆无（老会话）才保留现状。
     const lastRecord = getLatestTurnRecordWithSnapshot(sessionId);
-    const snapshotJson = lastRecord?.state_snapshot ?? getSessionStateBaseline(sessionId);
+    const snapshotJson = lastRecord?.state_snapshot ?? session?.state_baseline_json;
     restoreStateFromSnapshot(sessionId, worldId, characterIds, snapshotJson ? JSON.parse(snapshotJson) : null);
     log.info(
       `STATE ROLLBACK  ${formatMeta({
@@ -73,13 +90,4 @@ export async function rollbackSession(mode, sessionId, { cleanup, truncate }, { 
     );
     return { stateRolledBack: true, diaryDates: dates };
   });
-
-  clearPending(sessionId, 4);
-  log.info(`QUEUE CLEAR  ${formatMeta({ session: sid, threshold: 4 })}`);
-
-  for (const date of diaryDates) {
-    deleteDiaryFile(sessionId, date);
-  }
-
-  return { stateRolledBack };
 }

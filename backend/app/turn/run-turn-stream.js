@@ -28,7 +28,7 @@ export async function runTurnStream({
   userMsgId,
   diaryInjection,
   stateRolledBack = false,
-  regenerating = false,
+  candidate,
 }) {
   const log = mode.log;
   const startedAt = Date.now();
@@ -45,12 +45,15 @@ export async function runTurnStream({
   const task = createSessionStreamTask({
     sessionId,
     mode: mode.id,
-    messages: mode.session.getMessages(sessionId, ALL_MESSAGES_LIMIT, 0),
+    messages: candidate?.messages ?? mode.session.getMessages(sessionId, ALL_MESSAGES_LIMIT, 0),
+    candidate: !!candidate,
   });
   attachSse?.(task);
   const taskId = task.id;
   const emitSse = (payload, opts) => rawEmitSse(payload, { ...opts, taskId });
 
+  const prepare = candidate?.prepare ?? (options => buildTurnContext(mode.id, sessionId, options));
+  const onError = makeStreamErrorHandler({ log, label: 'STREAM ERROR', sessionId, taskId, emitSse });
   return runStreamLifecycle({
     sessionId,
     activeStreams,
@@ -63,16 +66,12 @@ export async function runTurnStream({
 
       emitSse({ type: 'memory_recall_start' });
       // memory_recall_done 由 assembler 内部经 onRecallEvent 推送，这里不再重复推一次
-      const { messages, overrides, recallHitCount, activatedEntries } = await buildTurnContext(
-        mode.id,
-        sessionId,
-        {
+      const { messages, overrides, recallHitCount, activatedEntries } = await prepare({
           onRecallEvent(name, payload) {
             emitSse({ type: name, ...payload });
           },
           diaryInjection,
-        },
-      );
+        });
 
       if (activatedEntries.length > 0) {
         emitSse({ type: 'entries_activated', entries: activatedEntries });
@@ -107,18 +106,19 @@ export async function runTurnStream({
         },
       }),
 
-    onError: makeStreamErrorHandler({ log, label: 'STREAM ERROR', sessionId, taskId, emitSse }),
+    onError: event => onError(candidate ? { ...event, fullContent: '' } : event),
 
     onDone: async ({ sid, setup, fullContent, aborted, streamState }) => {
+      if (candidate) candidate.signal = streamState.controller.signal;
       const { savedContent, options, savedAssistant } = await processStreamOutput(
-        fullContent,
+        candidate && aborted ? '' : fullContent,
         aborted,
         worldId,
         sessionId,
         {
           mode: mode.id,
-          regenerating,
-          createMessageFn: mode.session.createMessage,
+          candidate,
+          createMessageFn: candidate?.save ?? mode.session.createMessage,
           touchSessionFn: mode.session.touch,
           suggestionEnabled: mode.suggestionEnabled(),
           promptMessages: setup.messages,
@@ -136,6 +136,8 @@ export async function runTurnStream({
         })}`
       );
 
+      if (candidate && savedAssistant) emitSse({ type: 'state_rolled_back' });
+      if (candidate && !savedAssistant && !aborted) throw new Error('没有生成有效正文，原稿已保留');
       finalizeStreamOutput({
         assistant: savedAssistant,
         aborted,
