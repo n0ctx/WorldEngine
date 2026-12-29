@@ -62,12 +62,22 @@ function exchangeForEvidence(budget, sections, protectedUsers, fitEntries) {
 
 /** 常规路径不改字节；超窗时以原兜底的实际输入量为上限，不消耗多余窗口。 */
 export function budgetTurn(messages, { sections, pastOptions, cachedContent, maxTokens, contextLimit, mode, protectedUsers, fitEntries }) {
-  const turnContext = sections.map(s => s.text).join('\n\n');
-  const full = withContext(messages, [turnContext, pastOptions].filter(Boolean).join('\n\n'));
+  // 先按旧档案确定是否超窗。不能因为新档案短了几字就重新带回整套高成本资料。
+  const baseline = sections.map(s => s.baseline ?? s.text).join('\n\n');
+  const assemble = text => withContext(messages, [text, pastOptions].filter(Boolean).join('\n\n'));
+  const full = assemble(baseline);
   const budget = enforcePromptBudget(full, {
     contextLimit, maxTokens, mode, withoutOptional: () => withoutExtras(messages, cachedContent),
   });
-  if (!budget.droppedOptional) return { ...budget, turnContext, selected: sections };
+  if (!budget.droppedOptional) {
+    if (sections.some(s => s.baseline !== undefined)) {
+      const turnContext = sections.map(s => s.text).join('\n\n');
+      const candidate = assemble(turnContext);
+      const inputTokens = countContextTokens(candidate);
+      if (inputTokens <= budget.inputTokens) return { ...budget, messages: candidate, inputTokens, turnContext, selected: sections };
+    }
+    return { ...budget, turnContext: baseline, selected: sections };
+  }
   const replacement = exchangeForEvidence(budget, sections, protectedUsers, fitEntries);
   return { ...budget, turnContext: '', selected: [], ...replacement };
 }

@@ -35,7 +35,7 @@ function crowdedScene() {
       threadId: `t-${seq}`, seq, kind: '承诺', participantsJson: JSON.stringify([actor]), content, openedRound: 1, ...extra,
     }, 1);
   };
-  return { sessionId, actor, render, thread };
+  return { worldId, sessionId, actor, render, thread };
 }
 
 test('扮演：预算只够经历时，保留被追问的承诺、期限与核验引文，不被上一轮或超长事项挤掉', () => {
@@ -62,6 +62,15 @@ test('扮演：预算只够经历时，保留被追问的承诺、期限与核�
   assert.doesNotMatch(render('', 500), /向东家归还账本/);
   assert.match(atMinimum, /向东家归还账本.*原文依据/);
   assert.ok(countTokens(atMinimum) <= countTokens(render('', 500)));
+});
+
+test('替换长玩家名后，候选事项不能比原有档案花费更多', async () => {
+  const { renderStoryStateSection } = await freshImport('backend/prompts/segments.js');
+  const { worldId, sessionId, thread } = crowdedScene();
+  thread('归还账本给' + '{{user}}'.repeat(12));
+  const tv = text => text.replaceAll('{{user}}', '东家'.repeat(40));
+  const section = userMessage => renderStoryStateSection(sessionId, { worldId, budget: 130, userMessage }, tv).text;
+  assert.ok(countTokens(section('账本呢？')) <= countTokens(section('')));
 });
 
 test('短物名也能命中现状，未核验的引文不参与匹配或展示', () => {

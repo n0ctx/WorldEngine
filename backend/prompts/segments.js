@@ -13,7 +13,7 @@ import {
   renderWorldState,
 } from '../memory/recall.js';
 import { renderRecalledTurns } from '../memory/long-term-recall.js';
-import { renderStoryState } from '../memory/state-memory-render.js';
+import { compileStoryState } from '../memory/state-memory-render.js';
 import { MEMORY_EXPAND_MAX_TOKENS, SUGGESTION_TOKEN_RESERVE } from '../utils/constants.js';
 import { countTokens } from '../utils/token-counter.js';
 import { loadBackendPrompt } from './prompt-loader.js';
@@ -85,6 +85,8 @@ export function compileWorldEntries(triggeredEntries, tv, budget = Infinity) {
   for (const entry of triggeredEntries) {
     const text = `【${tv(entry.title)}】\n${tv(entry.content)}`;
     if (Number.isFinite(room)) {
+      // UTF-16 两个码元至多组成一个字符，当前估算每字符至少 0.25 token。
+      if (text.length > room * 8) continue;
       const cost = countTokens(entryTexts.length ? '\n\n' + text : `<world_entries>\n${text}\n</world_entries>\n\n`);
       if (cost > room) continue;
       room -= cost;
@@ -105,8 +107,7 @@ export function renderStorySummarySection(text, tv) {
 
 /** [7.5] 状态记忆：对话模式在 char_state 之后注入；写作模式没有单一主角色，直接注入该段 */
 export function renderStoryStateSection(sessionId, opts, tv) {
-  const text = renderStoryState(sessionId, opts);
-  return text ? tv(text) : null;
+  return { kind: 'story', ...compileStoryState(sessionId, opts, tv) };
 }
 
 /** [10] 长期召回原文；rounds 为长期召回选中的轮号，units 为本轮的轮次单元 */

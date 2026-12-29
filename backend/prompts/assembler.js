@@ -177,7 +177,7 @@ function buildStateSections(sessionId, world, character, tv, options) {
     { kind: 'world', text: renderWorldStateSection(world.id, sessionId, tv) },
     { kind: 'player', text: renderUserStateSection(world.id, sessionId, tv) },
     { kind: 'character', text: char && `<char_state>\n${tv(char)}\n</char_state>` },
-    { kind: 'story', text: story },
+    story,
   ];
 }
 

@@ -28,8 +28,11 @@ export function enforcePromptBudget(messages, { contextLimit, maxTokens, mode = 
     inputTokens -= countContextTokens(fitted.slice(cursor, boundary));
     cursor = boundary;
   }
-  if (cursor > start) fitted = [...fitted.slice(0, start), ...fitted.slice(cursor)];
-  inputTokens = countContextTokens(fitted);
+  // 未裁剪时已算过完整请求；长上下文不再为同一份历史重复分词。
+  if (cursor > start) {
+    fitted = [...fitted.slice(0, start), ...fitted.slice(cursor)];
+    inputTokens = countContextTokens(fitted);
+  }
   if (inputTokens > inputLimit) {
     throw new Error(`Prompt budget exceeded for ${mode}: protected request needs approximately ${inputTokens} input tokens, but only ${inputLimit} remain after reserving ${maxTokens} output tokens (context limit ${contextLimit})`);
   }

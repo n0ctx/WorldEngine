@@ -517,39 +517,44 @@ class StoryStateDraft {
   }
 
   /** 旧前缀的完整渲染就是上限，包含首条事项引入的提示、字段标签与换行。 */
-  fit(remaining, userMessage) {
+  fit(remaining, userMessage, renderText) {
     const { fragments } = this;
     const prefix = packFragments(fragments, remaining);
-    const original = this.render(prefix);
-    if (!userMessage || !prefix.length || prefix.length === fragments.length) return original;
+    const original = renderText(this.render(prefix));
+    const unchanged = { text: original };
+    if (!userMessage || !prefix.length || prefix.length === fragments.length) return unchanged;
     const scores = rankByCue(fragments, userMessage);
-    if (!fragments.slice(prefix.length).some((f) => scores.has(f))) return original;
+    if (!fragments.slice(prefix.length).some((f) => scores.has(f))) return unchanged;
 
     const ranked = [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a));
     const ceiling = countTokens(original);
     const priority = [];
     for (const candidate of ranked.slice(0, MAX_TRIALS)) {
       const trial = [...priority, candidate];
-      if (packFragments(trial, remaining).length === trial.length && countTokens(this.render(trial)) <= ceiling) {
+      if (packFragments(trial, remaining).length === trial.length && countTokens(renderText(this.render(trial))) <= ceiling) {
         priority.push(candidate);
       }
     }
-    if (!priority.some((f) => !prefix.includes(f))) return original;
+    if (!priority.some((f) => !prefix.includes(f))) return unchanged;
     const packed = packFragments([...priority, ...prefix.filter((f) => !priority.includes(f))], remaining, true);
     // 片段只增不减；二分找能容纳的最长前缀，避免逐条重算整个输出。
     let low = priority.length;
     let high = packed.length;
     while (low < high) {
       const mid = Math.ceil((low + high) / 2);
-      if (countTokens(this.render(packed.slice(0, mid))) <= ceiling) low = mid;
+      if (countTokens(renderText(this.render(packed.slice(0, mid)))) <= ceiling) low = mid;
       else high = mid - 1;
     }
-    return this.render(packed.slice(0, low));
+    return { text: renderText(this.render(packed.slice(0, low))), baseline: original };
   }
 }
 
 /** 世界时间地点、玩家行与角色身份核心、颜值、说话方式始终保留。 */
 export function renderStoryState(sessionId, opts = {}) {
+  return compileStoryState(sessionId, opts, text => text).text;
+}
+
+export function compileStoryState(sessionId, opts, renderText) {
   const { worldId, userMessage, lastAssistant, budget = DEFAULT_STORY_STATE_BUDGET } = opts;
   const worldProfile = getCurrentWorldProfile(sessionId);
   const headerText = buildWorldHeaderText(worldProfile);
@@ -583,7 +588,7 @@ export function renderStoryState(sessionId, opts = {}) {
 
   fragments.push(...buildRelationLines(ctx.relations, nameOf), ...buildThreadLines(ctx.threads, nameOf, sessionId));
   fragments.sort((a, b) => a.bucket - b.bucket);
-  return draft.fit(remaining, userMessage);
+  return draft.fit(remaining, userMessage, renderText);
 }
 
 // ============================
