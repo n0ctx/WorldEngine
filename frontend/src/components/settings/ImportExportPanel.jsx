@@ -9,6 +9,18 @@ import SectionTitle from '../ui/SectionTitle';
 import ConfirmModal from '../ui/ConfirmModal';
 import { SETTINGS_MODE } from '../../core/constants/settings';
 
+function settingsFileMode(data) {
+  if (data?.format !== 'worldengine-global-settings-v1') {
+    throw new Error('请选择全局设置文件（.weglobal.json）');
+  }
+  // 旧版文件没有 mode，服务端将其作为对话设置导入。
+  const { mode = SETTINGS_MODE.CHAT } = data;
+  if (mode !== SETTINGS_MODE.CHAT && mode !== SETTINGS_MODE.WRITING) {
+    throw new Error('无法识别文件中的设置模式');
+  }
+  return mode;
+}
+
 export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
   const fileInputRef = useRef(null);
   const migrationInputRef = useRef(null);
@@ -19,7 +31,6 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
   const [migrationImporting, setMigrationImporting] = useState(false);
   const [message, setMessage] = useState(null);
   const [migrationMessage, setMigrationMessage] = useState(null);
-  // 已选文件、等待用户确认覆盖：{ kind: 'settings' | 'migration', file }
   const [pendingImport, setPendingImport] = useState(null);
   const [prevMode, setPrevMode] = useState(mode);
   const appMode = useAppModeStore((s) => s.appMode);
@@ -27,14 +38,17 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
   if (prevMode !== mode) {
     setPrevMode(mode);
     setMessage(null);
+    if (pendingImport?.kind === 'settings') setPendingImport(null);
   }
 
-  async function refreshImportedData() {
-    await Promise.all([
-      refreshCustomCss(appMode),
-      loadRules(appMode).catch(() => {}),
-    ]);
-    invalidateCache();
+  async function finishImport(showMessage, text) {
+    try {
+      invalidateCache();
+      await Promise.all([refreshCustomCss(appMode), loadRules(appMode), onImportSuccess?.()]);
+    } catch {
+      text += '。页面未能更新，请刷新页面，无需重复导入。';
+    }
+    showMessage({ type: 'ok', text });
   }
 
   async function handleExport() {
@@ -50,23 +64,36 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
     }
   }
 
-  function handleFileChange(e) {
-    const file = e.target.files?.[0];
-    if (!fileInputRef.current) return;
-    fileInputRef.current.value = '';
-    if (file) setPendingImport({ kind: 'settings', file });
-  }
-
-  async function importSettingsFile(file) {
+  async function handleFileChange(e) {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
     setImporting(true);
     setMessage(null);
     try {
       const data = await readJsonFile(file);
-      const result = await importGlobalSettings(data);
-      await refreshImportedData();
-      const label = result.mode === SETTINGS_MODE.WRITING ? '写作' : '对话';
-      setMessage({ type: 'ok', text: `导入成功，已覆盖${label}全局设置` });
-      onImportSuccess?.();
+      // 输入框随模式切换而替换，忽略切换前尚未读完的文件。
+      if (input !== fileInputRef.current) return;
+      const fileMode = settingsFileMode(data);
+      if (fileMode !== mode) {
+        const target = fileMode === SETTINGS_MODE.WRITING ? '写作' : '对话';
+        setMessage({ type: 'err', text: `请切换到${target}模式后再导入此文件。` });
+        return;
+      }
+      setPendingImport({ kind: 'settings', file, data });
+    } catch (e) {
+      if (input === fileInputRef.current) setMessage({ type: 'err', text: `导入失败：${e.message}` });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function importSettings(data) {
+    setImporting(true);
+    try {
+      await importGlobalSettings(data);
+      await finishImport(setMessage, `导入成功，已覆盖${modeLabel}全局设置`);
     } catch (e) {
       setMessage({ type: 'err', text: `导入失败：${e.message}` });
     } finally {
@@ -79,7 +106,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
     setMigrationMessage(null);
     try {
       await downloadMigration();
-      setMigrationMessage({ type: 'ok', text: '全量导出成功' });
+      setMigrationMessage({ type: 'ok', text: '迁移包导出成功' });
     } catch (e) {
       setMigrationMessage({ type: 'err', text: `导出失败：${e.message}` });
     } finally {
@@ -88,9 +115,8 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
   }
 
   function handleMigrationFileChange(e) {
-    const file = e.target.files?.[0];
-    if (!migrationInputRef.current) return;
-    migrationInputRef.current.value = '';
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = '';
     if (file) setPendingImport({ kind: 'migration', file });
   }
 
@@ -100,10 +126,8 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
     try {
       const data = await readJsonFile(file);
       const result = await importMigration(data);
-      await refreshImportedData();
       const worldCount = result.worlds?.length ?? 0;
-      setMigrationMessage({ type: 'ok', text: `迁移导入成功，已导入对话与写作全局设置，共创建 ${worldCount} 个世界` });
-      onImportSuccess?.();
+      await finishImport(setMigrationMessage, `迁移导入成功，已导入对话与写作全局设置，共创建 ${worldCount} 个世界`);
     } catch (e) {
       setMigrationMessage({ type: 'err', text: `导入失败：${e.message}` });
     } finally {
@@ -132,6 +156,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
             {importing ? '导入中…' : '导入设置文件'}
           </Button>
           <input
+            key={mode}
             ref={fileInputRef}
             type="file"
             accept=".json,.weglobal.json"
@@ -152,14 +177,16 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
       </div>
 
       <div className="we-settings-field-group">
-        <SectionTitle level="group" as="h3">全量迁移</SectionTitle>
+        <SectionTitle level="group" as="h3">设置与世界卡迁移</SectionTitle>
         <p className="we-settings-body-copy">
-          将当前所有配置打包导出，包含对话与写作两套全局设置（提示词、CSS、正则规则、写作 LLM 配置）以及全部世界卡数据。导入时会覆盖全局设置并新建所有世界，适合整机迁移或备份还原。不含 API Key。
+          迁移包包含对话与写作两套全局设置及全部世界卡，不含对话或写作的故事线历史，也不含 API Key。
+          <br />
+          导入会覆盖两套全局设置，并为包中的每张世界卡新建一个世界。重复导入会创建重复的世界。
         </p>
 
         <div className="we-settings-button-row">
           <Button onClick={handleMigrationExport} disabled={migrationExporting}>
-            {migrationExporting ? '导出中…' : '导出全量迁移包'}
+            {migrationExporting ? '导出中…' : '导出迁移包'}
           </Button>
           <Button variant="secondary" onClick={() => migrationInputRef.current?.click()} disabled={migrationImporting}>
             {migrationImporting ? '导入中…' : '导入迁移包'}
@@ -184,7 +211,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
         )}
       </div>
 
-      <AnimatePresence>
+      <AnimatePresence key={mode}>
         {pendingImport && (
           <ConfirmModal
             title={pendingImport.kind === 'settings' ? `覆盖${modeLabel}全局设置？` : '导入迁移包？'}
@@ -194,9 +221,9 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
             confirmText="确认导入"
             danger
             onConfirm={async () => {
-              const { kind, file } = pendingImport;
+              const { kind, file, data } = pendingImport;
               setPendingImport(null);
-              if (kind === 'settings') await importSettingsFile(file);
+              if (kind === 'settings') await importSettings(data);
               else await importMigrationFile(file);
             }}
             onClose={() => setPendingImport(null)}
