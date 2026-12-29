@@ -100,6 +100,29 @@ test('第二组设置无效时不保留第一组修改', () => {
   assert.deepEqual(snapshot(), before);
 });
 
+test('提交失败时若外部改动了配置，不覆盖改动，保留备份并明确报告回滚不完整', (t) => {
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    rename(from, to);
+    if (to === configPath) {
+      const saved = JSON.parse(fs.readFileSync(to));
+      fs.writeFileSync(to, JSON.stringify({ ...saved, global_post_prompt: 'external' }));
+    }
+  });
+  db.exec(`CREATE TABLE reject_config (id TEXT REFERENCES worlds(id) DEFERRABLE INITIALLY DEFERRED);
+    CREATE TRIGGER conflict AFTER INSERT ON worlds BEGIN INSERT INTO reject_config VALUES ('missing'); END;`);
+  try {
+    assert.throws(() => importMigration(migration), { code: 'IMPORT_ROLLBACK_INCOMPLETE' });
+    const conflict = fs.readdirSync(sandbox.root).find(name => name.endsWith('.conflict'));
+    assert.equal(fs.readFileSync(path.join(sandbox.root, conflict), 'utf8'), before.config);
+    assert.equal(JSON.parse(fs.readFileSync(configPath)).global_post_prompt, 'external');
+    assert.deepEqual(fs.readdirSync(avatars), ['existing.png']);
+  } finally {
+    db.exec('DROP TRIGGER conflict; DROP TABLE reject_config');
+    fs.writeFileSync(configPath, before.config);
+  }
+});
+
 test('SQLite 提交时延迟外键检查失败，恢复配置和图片；修复后重试只写一次', (t) => {
   db.exec(`
     CREATE TABLE deferred_import (world_id TEXT REFERENCES worlds(id) DEFERRABLE INITIALLY DEFERRED);

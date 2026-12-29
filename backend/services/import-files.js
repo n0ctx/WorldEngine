@@ -1,24 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { importCommitted, markImport } from '../db/queries/import-transaction.js';
 import { UPLOADS_DIR } from '../utils/data-dir.js';
 import { CONFIG_PATH } from './config.js';
 
-const avatars = path.join(UPLOADS_DIR, 'avatars');
-const exclusive = { flag: 'wx', mode: 0o600 };
-// exFAT 等文件系统不支持硬链接；EEXIST 必须继续抛出，不能回退成覆盖。
-const linkUnsupported = error => ['ENOTSUP', 'EPERM', 'ENOSYS'].includes(error.code);
-const digest = data => createHash('sha256').update(data).digest('hex');
-const locations = digest(JSON.stringify([path.resolve(CONFIG_PATH), avatars]));
-const stat = file => fs.lstatSync(file, { throwIfNoEntry: false, bigint: true });
-const remove = file => fs.rmSync(file, { force: true });
+import { exclusive, digest, stat, remove, fileDigest } from './import-file-ops.js';
+import { publishConfig, recoverConfig } from './import-config-files.js';
 
-function fileDigest(file) {
-  const info = stat(file);
-  if (!info) return null;
-  return info.isFile() ? digest(fs.readFileSync(file)) : 'not-file';
-}
+const avatars = path.join(UPLOADS_DIR, 'avatars');
+
+const locations = digest(JSON.stringify([path.resolve(CONFIG_PATH), avatars]));
+// 不支持硬链接时回退为独占写入，不能覆盖同名文件。
+const linkUnsupported = error => ['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS'].includes(error.code);
 
 // 只从运行时目录和受限的单段文件名还原路径，不接受导入数据指定的清理路径。
 function imagePaths(id, name) {
@@ -26,10 +20,6 @@ function imagePaths(id, name) {
     throw new Error('导入图片扩展名无效');
   }
   return { target: path.join(avatars, name), tmp: path.join(avatars, `.${id}.${name}.tmp`) };
-}
-
-function configPaths(id) {
-  return { backup: `${CONFIG_PATH}.${id}.old`, tmp: `${CONFIG_PATH}.${id}.tmp` };
 }
 
 function writeJournal(journal, manifest) {
@@ -52,15 +42,6 @@ function publishWithoutHardLink(journal, manifest, entry, target, bytes) {
   }
 }
 
-function publishConfig(id, config, expected) {
-  const { backup, tmp } = configPaths(id);
-  fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
-  if (config.previous !== null) fs.writeFileSync(backup, config.previous, exclusive);
-  fs.writeFileSync(tmp, config.contents, exclusive);
-  if (fileDigest(CONFIG_PATH) !== expected) throw new Error('配置已被其他程序修改，未覆盖');
-  fs.renameSync(tmp, CONFIG_PATH);
-}
-
 // 先发布完整清单，再写任何业务文件。SQLite 提交后同一份清单只用于清理暂存文件。
 export function publishImportFiles(dbPath, images, config) {
   if (config && config.previous === config.contents) config = null;
@@ -76,9 +57,9 @@ export function publishImportFiles(dbPath, images, config) {
   };
   markImport(id);
   writeJournal(journal, manifest);
-  for (const { name, bytes } of images) {
+  for (const [index, { name, bytes }] of images.entries()) {
     const { target, tmp } = imagePaths(id, name);
-    const entry = manifest.images.find(image => image.name === name);
+    const entry = manifest.images[index];
     fs.writeFileSync(tmp, bytes, exclusive);
     // 独占发布，同时保留文件身份，便于区分重名文件和中途被替换的文件。
     try {
@@ -95,8 +76,14 @@ function undoImage(target, tmp, hash, entry) {
   const current = stat(target);
   if (!current || !current.isFile()) return;
   if (entry.dev != null) {
-    // 无硬链接回退：目标是本次导入独占创建的，身份一致即未被外部替换，含半成品写入也可撤销。
-    if (String(current.dev) === entry.dev && String(current.ino) === entry.ino) remove(target);
+    // 原地编辑不会改变文件身份；只有完整内容或与暂存内容吻合的中断写入才归本次导入。
+    if (String(current.dev) !== entry.dev || String(current.ino) !== entry.ino) return;
+    const staged = stat(tmp);
+    if (!staged?.isFile() || current.size > staged.size) return;
+    const original = fs.readFileSync(tmp);
+    if (digest(original) === hash && original.subarray(0, Number(current.size)).equals(fs.readFileSync(target))) {
+      remove(target);
+    }
     return;
   }
   const staged = stat(tmp);
@@ -104,34 +91,29 @@ function undoImage(target, tmp, hash, entry) {
   if (fileDigest(target) === hash) remove(target);
 }
 
-function recoverConfig(id, config, committed) {
-  const { backup, tmp } = configPaths(id);
-  if (!committed && !stat(tmp) && fileDigest(CONFIG_PATH) === config.after) {
-    if (config.before === null) fs.unlinkSync(CONFIG_PATH);
-    else {
-      if (fileDigest(backup) !== config.before) throw new Error('导入前的配置备份已损坏，未覆盖当前配置');
-      fs.renameSync(backup, CONFIG_PATH);
-    }
+function readJournal(journal) {
+  remove(`${journal}.tmp`);
+  if (!stat(journal)) return;
+  const manifest = JSON.parse(fs.readFileSync(journal, 'utf8'));
+  const { id } = manifest;
+  if (manifest.locations !== locations || typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) {
+    throw new Error('导入恢复记录与当前数据路径不符，请检查数据库和配置目录');
   }
-  remove(tmp);
-  remove(backup);
+  return manifest;
 }
 
 // 每步可重入：先处理目标，再删对应暂存，最后删清单。恢复中断后不依赖内存进度。
 export function reconcileImportFiles(dbPath) {
   const journal = `${dbPath}.import-pending`;
-  remove(`${journal}.tmp`);
-  if (!stat(journal)) return;
-  const manifest = JSON.parse(fs.readFileSync(journal, 'utf8'));
+  const manifest = readJournal(journal);
+  if (!manifest) return false;
   const { id, images, config } = manifest;
-  if (manifest.locations !== locations || typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) {
-    throw new Error('导入恢复记录与当前数据路径不符，请检查数据库和配置目录');
-  }
   const committed = importCommitted(id);
   const failures = [];
+  let conflict = false;
   if (config) {
     try {
-      recoverConfig(id, config, committed);
+      conflict = recoverConfig(id, config, committed);
     } catch (error) {
       failures.push(error);
     }
@@ -147,4 +129,5 @@ export function reconcileImportFiles(dbPath) {
   }
   if (failures.length) throw new AggregateError(failures, '导入文件恢复未完成，请检查配置和图片');
   fs.unlinkSync(journal);
+  return conflict;
 }

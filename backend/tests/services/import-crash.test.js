@@ -33,11 +33,12 @@ const worker = `
   const rename = fs.renameSync;
   fs.renameSync = (from, to) => {
     rename(from, to);
+    if (point === 'conflict' && to.endsWith('.conflict')) kill();
     if (to !== process.env.WE_CONFIG_PATH) return;
     published = true;
     if (point === 'rename' || point === 'restore' || point === 'settings') kill();
   };
-  if (point === 'restore' || !point) {
+  if (point === 'restore' || point === 'conflict' || !point) {
     await import('./server.js');
   } else {
     const transaction = db.transaction.bind(db);
@@ -105,15 +106,32 @@ test('单独导入设置后进程终止，启动不覆盖外部修改', t => {
   assert.equal(config().global_system_prompt, 'external');
 });
 
-test('启动保留外部原地修改的封面，仍恢复配置', t => {
+test('外部修改其它设置后保留原配置副本，归档时再次中断也不丢失', t => {
+  const { run, config, configPath, root } = setup(t);
+  run('settings');
+  fs.writeFileSync(configPath, JSON.stringify({ ...config(), global_post_prompt: 'external' }));
+  run('conflict');
+  run();
+  run();
+  assert.equal(config().global_post_prompt, 'external');
+  const conflicts = fs.readdirSync(root).filter(name => name.endsWith('.conflict'));
+  assert.equal(conflicts.length, 1);
+  const original = JSON.parse(fs.readFileSync(path.join(root, conflicts[0])));
+  assert.equal(original.global_system_prompt, 'old');
+  assert.equal(original.provider_keys.mock, 'private-key');
+});
+
+for (const noLinks of [true, false]) {
+  test(`启动保留外部原地修改的封面，仍恢复配置，禁用硬链接=${noLinks}`, t => {
   const { run, config, avatars } = setup(t);
-  run('rename');
+  run('rename', noLinks);
   const target = fs.readdirSync(avatars).find(name => name.endsWith('.png') && name !== 'existing.png');
   fs.writeFileSync(path.join(avatars, target), 'external');
   run();
   assert.equal(config().global_system_prompt, 'old');
   assert.equal(fs.readFileSync(path.join(avatars, target), 'utf8'), 'external');
-});
+  });
+}
 
 test('无硬链接：图片只写入一部分就终止，重启撤销本次写入', t => {
   const { run, avatars } = setup(t);

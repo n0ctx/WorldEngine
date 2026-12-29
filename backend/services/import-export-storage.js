@@ -23,7 +23,11 @@ export function readExportImage(relativePath) {
 
 export function recoverImport(afterRecovery) {
   return withImportLock(dbPath => {
-    reconcileImportFiles(dbPath);
+    if (reconcileImportFiles(dbPath)) {
+      const reason = '配置已被外部修改，导入前的副本保存在配置目录的 .old.conflict 文件中';
+      log.warn(reason);
+      if (!afterRecovery) throw new Error(reason);
+    }
     return afterRecovery?.(dbPath);
   });
 }
