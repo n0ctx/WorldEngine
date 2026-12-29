@@ -64,6 +64,14 @@ test('封面重名时不覆盖或删除旧文件', (t) => {
   assert.deepEqual(snapshot(), before);
 });
 
+test('无硬链接时同名同内容的封面仍然保留，导入不写数据库', (t) => {
+  t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('no links'), { code: 'ENOTSUP' }); });
+  t.mock.method(crypto, 'randomUUID', () => 'existing');
+  const duplicateCover = { ...world, world: { ...world.world, cover_base64: Buffer.from('原图').toString('base64') } };
+  assert.throws(() => importWorld(duplicateCover), /EEXIST/);
+  assert.deepEqual(snapshot(), before);
+});
+
 test('单独导入全局设置和迁移遇到配置写入失败，保留数据库、图片和旧配置', (t) => {
   const rename = fs.renameSync;
   t.mock.method(fs, 'renameSync', (from, to) => {

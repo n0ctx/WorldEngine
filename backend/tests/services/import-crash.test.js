@@ -13,6 +13,17 @@ const worker = `
     fs.writeSync(1, 'kill:' + point);
     process.kill(process.pid, 'SIGKILL');
   };
+  if (process.env.NO_LINKS === '1') {
+    fs.linkSync = () => { throw Object.assign(new Error('no links'), { code: 'ENOTSUP' }); };
+  }
+  const write = fs.writeFileSync;
+  fs.writeFileSync = (file, data, ...args) => {
+    if (point === 'partial' && typeof file === 'number' && Buffer.isBuffer(data)) {
+      write(file, data.subarray(0, 1), ...args);
+      kill();
+    }
+    write(file, data, ...args);
+  };
   const link = fs.linkSync;
   fs.linkSync = (from, to) => {
     link(from, to);
@@ -46,7 +57,7 @@ const worker = `
     }, worlds: [{ format: 'worldengine-world-v1', world: {
       name: 'new', cover_base64: 'YWJj', cover_mime: 'image/png',
     } }] };
-    if (point === 'image') importWorld(migration.worlds[0]);
+    if (point === 'image' || point === 'partial') importWorld(migration.worlds[0]);
     else if (point === 'settings') importGlobalSettings(migration.global_settings.chat);
     else importMigration(migration);
   }
@@ -59,10 +70,10 @@ function setup(t) {
   writeUploadFile(sandbox, 'avatars/existing.png', 'old');
   const configPath = path.join(sandbox.root, 'custom.json');
   fs.renameSync(sandbox.configPath, configPath);
-  function run(point = '') {
+  function run(point = '', noLinks = false) {
     const child = spawnSync(process.execPath, ['--input-type=module', '-e', worker], {
       cwd: path.resolve(import.meta.dirname, '../..'), timeout: 15000, encoding: 'utf8',
-      env: { ...process.env, WE_CONFIG_PATH: configPath, KILL_AT: point },
+      env: { ...process.env, WE_CONFIG_PATH: configPath, KILL_AT: point, NO_LINKS: Number(noLinks) },
     });
     assert.ifError(child.error);
     assert.doesNotMatch(child.stdout + child.stderr, /private-key/);
@@ -104,14 +115,36 @@ test('启动保留外部原地修改的封面，仍恢复配置', t => {
   assert.equal(fs.readFileSync(path.join(avatars, target), 'utf8'), 'external');
 });
 
-for (const point of ['rename', 'restore', 'commit']) {
+test('无硬链接：图片只写入一部分就终止，重启撤销本次写入', t => {
+  const { run, avatars } = setup(t);
+  run('partial', true);
+  const imported = fs.readdirSync(avatars).find(name => name.endsWith('.png') && name !== 'existing.png');
+  assert.equal(fs.readFileSync(path.join(avatars, imported), 'utf8'), 'a');
+  run();
+  run();
+  assert.deepEqual(fs.readdirSync(avatars), ['existing.png']);
+});
+
+test('无硬链接：外部用相同内容替换封面后不删除新文件', t => {
+  const { run, avatars, config } = setup(t);
+  run('rename', true);
+  const target = fs.readdirSync(avatars).find(name => name.endsWith('.png') && name !== 'existing.png');
+  const replacement = path.join(avatars, 'replacement');
+  fs.writeFileSync(replacement, 'abc');
+  fs.renameSync(replacement, path.join(avatars, target));
+  run();
+  assert.equal(config().global_system_prompt, 'old');
+  assert.equal(fs.readFileSync(path.join(avatars, target), 'utf8'), 'abc');
+});
+
+for (const point of ['rename', 'restore', 'commit', 'copy-rename', 'copy-commit']) {
   test(`迁移被强制终止后连续启动：${point}`, t => {
     const { db, run, avatars, config } = setup(t);
-    run(point === 'restore' ? 'rename' : point);
+    run(point === 'restore' ? 'rename' : point.replace('copy-', ''), point.startsWith('copy-'));
     assert.equal(config().global_system_prompt, 'new');
     assert.equal(fs.readdirSync(avatars).filter(name => name.endsWith('.png')).length, 2);
     if (point === 'restore') run('restore');
-    const committed = point === 'commit';
+    const committed = point.endsWith('commit');
     for (let i = 0; i < 2; ++i) {
       run();
       assert.equal(config().global_system_prompt, committed ? 'new' : 'old');
