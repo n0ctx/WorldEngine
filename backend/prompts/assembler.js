@@ -65,7 +65,7 @@ import {
   renderExpandedSection,
   renderStorySummarySection,
   renderStoryStateSection,
-  renderTriggeredEntriesSection,
+  compileWorldEntries,
   renderUserInfoSection,
   renderUserInputSection,
   renderUserStateSection,
@@ -168,23 +168,54 @@ function pushCachedEntriesAndUserInfo(worldId, personaName, personaPrompt, tv, c
   return allWorldEntries;
 }
 
-/** [5] 世界状态 + [6] 玩家状态 */
-function pushSharedStateSections(worldId, sessionId, tv, turnContextParts) {
-  const worldStateSection = renderWorldStateSection(worldId, sessionId, tv);
-  if (worldStateSection) turnContextParts.push(worldStateSection);
-  const personaStateSection = renderUserStateSection(worldId, sessionId, tv);
-  if (personaStateSection) turnContextParts.push(personaStateSection);
+function buildStateSections(sessionId, world, character, tv, options) {
+  const char = character && renderCharacterState(character.id, sessionId);
+  const story = renderStoryStateSection(sessionId, {
+    worldId: world.id, ...resolveRecentTurnContext(options.uncompressedMessages), budget: options.stateInjectionBudget,
+  }, tv);
+  return [
+    { kind: 'world', text: renderWorldStateSection(world.id, sessionId, tv) },
+    { kind: 'player', text: renderUserStateSection(world.id, sessionId, tv) },
+    { kind: 'character', text: char && `<char_state>\n${tv(char)}\n</char_state>` },
+    { kind: 'story', text: story },
+  ];
 }
 
-/** [8] 匹配动态条目并注入触发的条目，返回按注入顺序排好的触发条目 */
-async function pushTriggeredEntries(sessionId, worldId, allWorldEntries, tv, turnContextParts) {
-  const worldEntries = selectDynamicWorldEntries(allWorldEntries);
-  const triggeredIds = await matchEntries(sessionId, worldEntries, worldId);
-  log.debug(`│  [8] entries  world=${worldEntries.length}  triggered=${triggeredIds.size}/${worldEntries.length}`);
-  const triggeredEntries = sortTriggeredEntries(worldEntries, triggeredIds);
-  const entriesSection = renderTriggeredEntriesSection(triggeredEntries, tv);
-  if (entriesSection) turnContextParts.push(entriesSection);
-  return triggeredEntries;
+/** 参考资料放在前面；当前状态紧贴用户发言。保留结构直到实际发给模型的内容确定。 */
+async function buildTurnSections(sessionId, mode, world, character, allWorldEntries, tv, options) {
+  const states = buildStateSections(sessionId, world, character, tv, options);
+  const entries = selectDynamicWorldEntries(allWorldEntries);
+  const ids = await matchEntries(sessionId, entries, world.id);
+  const triggered = sortTriggeredEntries(entries, ids);
+  const scope = options.recallScope;
+  const recall = await recallTurns({ sessionId, mode, scope });
+  const expanded = renderExpandedSection(recall.rounds, scope.units, tv);
+  const sections = [
+    compileWorldEntries(triggered, tv),
+    { kind: 'recall', text: expanded.text, hits: expanded.hitRounds.length },
+    { kind: 'diary', text: renderDiarySection(options.diaryInjection) },
+    ...states,
+  ].filter(section => section?.text);
+  return { sections, recall, fitEntries: room => compileWorldEntries(triggered, tv, room) };
+}
+
+function compileTurn(messages, context, pastOptions, promptContext, maxTokens, mode, onRecallEvent) {
+  const { sections, cachedContent, recall } = context;
+  const budget = budgetTurn(messages, {
+    sections, pastOptions, cachedContent, contextLimit: promptContext.contextLimit,
+    maxTokens, mode, protectedUsers: promptContext.ctx.protectedSet.size, fitEntries: context.fitEntries,
+  });
+  const recallHitCount = budget.selected.find(s => s.kind === 'recall')?.hits ?? 0;
+  const entries = budget.selected.find(s => s.kind === 'entries')?.entries ?? [];
+  onRecallEvent?.('memory_recall_done', {
+    hit: recallHitCount, candidates: recall.candidateCount,
+    dropped: recall.droppedCount + (sections.find(s => s.kind === 'recall')?.hits ?? 0) - recallHitCount,
+  });
+  recordPromptUsage(promptContext.ctx.sessionId, budget.messages, promptContext);
+  return {
+    messages: budget.messages, turnContext: budget.turnContext, recallHitCount,
+    activatedEntries: selectActivatedEntries(entries),
+  };
 }
 
 /** [8.5] 剧情摘要：只在短期窗口滑动时变化，放 system 尾部，与历史一起留在可复用前缀里 */
@@ -193,21 +224,6 @@ function buildSummarySystemParts(storySummary, tv) {
   if (!storySummarySection) return [];
   log.debug(`│  [8.5] story summary injected  chars=${storySummary.length}`);
   return [storySummarySection];
-}
-
-/**
- * [10] 长期召回：从不在历史里的轮次挑选并渲染原文，通知前端召回结束。
- * 返回本轮实际注入原文的轮数（SSE `hit` 字段，也是外部返回的 recallHitCount）。
- */
-async function pushLongTermRecall(sessionId, mode, recallScope, tv, turnContextParts, onRecallEvent) {
-  const { rounds, candidateCount, droppedCount } = await recallTurns({ sessionId, mode, scope: recallScope });
-  const expanded = renderExpandedSection(rounds, recallScope.units, tv);
-  if (expanded.text) {
-    turnContextParts.push(expanded.text);
-    log.debug(`│  [10] recall  hits=${expanded.hitRounds.length}/${candidateCount}`);
-  }
-  onRecallEvent?.('memory_recall_done', { hit: expanded.hitRounds.length, candidates: candidateCount, dropped: droppedCount });
-  return expanded.hitRounds.length;
 }
 
 /** 历史选项是本轮参考资料，不是 assistant 回复示例。 */
@@ -269,16 +285,13 @@ function pushCurrentUserTurn(messages, uncompressedMessages, postParts, ctx) {
 }
 
 async function buildChatSystemPrompt(sessionId, character, world, config, options) {
-  const { diaryInjection, onRecallEvent, continuation, recallScope, storySummary, uncompressedMessages } = options;
+  const { continuation, storySummary } = options;
   const persona = getOrCreatePersona(world.id);
   const personaName = persona?.name || '';
   const personaPrompt = persona?.system_prompt || '';
   const ctx = { user: personaName, char: character.name, world: world.name };
   const tv = (text) => applyTemplateVars(text, ctx);
   const cachedSystemParts = [];
-  // 本轮上下文分两组：参考资料（条目/召回/日记）在前，当前状态在后、紧贴玩家发言
-  const materialParts = [];
-  const stateParts = [];
   // ─── CACHED LAYER (1, 2, 3, 4) ───
   // [1] 全局 System Prompt
   if (config.global_system_prompt) {
@@ -298,49 +311,17 @@ async function buildChatSystemPrompt(sessionId, character, world, config, option
   // [4.5] 标签说明
   cachedSystemParts.push(CONTEXT_GUIDES.chat);
 
-  // ─── TURN CONTEXT (5-11，放进本轮 user 消息) ───
-  // [5] 世界状态 / [6] 玩家状态
-  pushSharedStateSections(world.id, sessionId, tv, stateParts);
-
-  // [7] 角色状态
-  const characterStateText = renderCharacterState(character.id, sessionId);
-  if (characterStateText) stateParts.push(`<char_state>\n${tv(characterStateText)}\n</char_state>`);
-
-  // [7.5] 状态记忆（相关实体的既定设定与现状）
-  const { userMessage, lastAssistant } = resolveRecentTurnContext(uncompressedMessages);
-  const storyStateSection = renderStoryStateSection(sessionId, {
-    worldId: world.id,
-    userMessage,
-    lastAssistant,
-    budget: config.state_injection_token_budget,
-  }, tv);
-  if (storyStateSection) stateParts.push(storyStateSection);
-
-  // [8] 世界 State 条目（常驻 / 关键词 / AI 召回；token=0 的常驻条目已进 cached layer）
-  const triggeredEntries = await pushTriggeredEntries(sessionId, world.id, allWorldEntries, tv, materialParts);
-
-  // [10] 长期召回（AI 从历史轮次目录里挑选需要回看原文的轮次）
-  const recallHitCount = await pushLongTermRecall(sessionId, 'chat', recallScope, tv, materialParts, onRecallEvent);
-
-  // [11] 日记注入（一次性，仅本轮生效）
-  const diarySection = renderDiarySection(diaryInjection);
-  if (diarySection) {
-    materialParts.push(diarySection);
-    log.debug('│  [11] diary injection applied');
-  }
-
-  // [8.5] 剧情摘要进 system 尾部
-  const { cachedContent, systemContent } = composeSystemContent(cachedSystemParts, buildSummarySystemParts(storySummary, tv));
-  const turnContext = [...materialParts, ...stateParts].join('\n\n');
-  // 本轮激活的非常驻条目（trigger_type !== 'always'），供 SSE 透传给前端展示
-  const activatedEntries = selectActivatedEntries(triggeredEntries);
+  const material = await buildTurnSections(sessionId, 'chat', world, character, allWorldEntries, tv, {
+    ...options, stateInjectionBudget: config.state_injection_token_budget,
+  });
+  const system = composeSystemContent(cachedSystemParts, buildSummarySystemParts(storySummary, tv));
   const suggestionText = config.suggestion_enabled ? tv(CHAT_SUGGESTION_PROMPT) : null;
   const postParts = continuation ? [] : [config.global_post_prompt, character.post_prompt].filter(Boolean).map(tv);
   if (!continuation && !character.post_prompt) {
     postParts.push(tv('（你正在扮演{{char}}，请严格保持角色名字和设定。）'));
   }
   if (!continuation && config.suggestion_enabled) postParts.push(tv(CHAT_SUGGESTION_PROMPT));
-  return { cachedContent, systemContent, turnContext, recallHitCount, activatedEntries, suggestionText, postParts };
+  return { ...system, ...material, suggestionText, postParts };
 }
 
 /**
@@ -375,11 +356,10 @@ export async function buildPrompt(sessionId, options = {}) {
   const config = getConfig();
   const { promptContext, recallScope, storySummary, uncompressedMessages } = await loadHistoryBase(sessionId);
 
-  const {
-    cachedContent, systemContent, turnContext, recallHitCount, activatedEntries, suggestionText, postParts,
-  } = await buildChatSystemPrompt(
+  const context = await buildChatSystemPrompt(
     sessionId, character, world, config, { ...options, recallScope, storySummary, uncompressedMessages },
   );
+  const { cachedContent, systemContent, suggestionText, postParts } = context;
 
   // ─── CONSTRUCT MESSAGES ───
   // [1-4] + [8.5] 合并为单条 system message，[12] 历史消息
@@ -396,24 +376,23 @@ export async function buildPrompt(sessionId, options = {}) {
   const temperature = world.temperature ?? config.llm.temperature;
   const baseMaxTokens = world.max_tokens ?? config.llm.max_tokens;
   const maxTokens = resolveMaxTokens(baseMaxTokens, config.suggestion_enabled);
-  const budget = budgetTurn(messages, { turnContext, pastOptions, cachedContent, contextLimit: promptContext.contextLimit, maxTokens, mode: 'chat' });
-  messages.splice(0, messages.length, ...budget.messages);
-  recordPromptUsage(sessionId, messages, promptContext);
+  const compiled = compileTurn(messages, context, pastOptions, promptContext, maxTokens, 'chat', options.onRecallEvent);
   // 世界卡只覆盖设置过的采样参数，与全局设置逐项合并见 llm/index.js 的 buildLLMConfig
   const sampling = parseSamplingOverrides(world.sampling_json);
 
-  log.info(`└─ buildPrompt DONE  session=${sid}  msgs=${messages.length}  cached=${fmtK(cachedContent.length)}  +${Date.now() - t0}ms  temp=${temperature}  max=${maxTokens}`);
-  return { messages, temperature, maxTokens, sampling, recallHitCount, cacheableSystem: cachedContent, turnContext, suggestionText, activatedEntries };
+  log.info(`└─ buildPrompt DONE  session=${sid}  msgs=${compiled.messages.length}  cached=${fmtK(cachedContent.length)}  +${Date.now() - t0}ms  temp=${temperature}  max=${maxTokens}`);
+  return {
+    messages: compiled.messages, temperature, maxTokens, sampling, recallHitCount: compiled.recallHitCount,
+    cacheableSystem: cachedContent, turnContext: compiled.turnContext, suggestionText, activatedEntries: compiled.activatedEntries,
+  };
 }
 
-async function buildWritingCoreSystemParts(sessionId, world, writing, persona, options) {
-  const { skipWritingInstructions, storySummary, uncompressedMessages, stateInjectionBudget } = options;
+async function buildWritingSystemPrompt(sessionId, world, writing, persona, options) {
+  const { skipWritingInstructions, storySummary } = options;
   const personaName = persona?.name || '';
   const personaPrompt = persona?.system_prompt || '';
   const tv = writingTemplateVars(world, persona);
   const cachedSystemParts = [];
-  const entryParts = [];
-  const stateParts = [];
   // ─── CACHED LAYER (1, 2, 3) ───
   // [1] 全局 System Prompt（使用写作专属配置；impersonate 时跳过）
   if (writing.global_system_prompt && !skipWritingInstructions) {
@@ -428,63 +407,10 @@ async function buildWritingCoreSystemParts(sessionId, world, writing, persona, o
   // [4.5] 标签说明
   cachedSystemParts.push(CONTEXT_GUIDES.writing);
 
-  // ─── TURN CONTEXT (5-11，放进本轮 user 消息；写作模式下 [4] 角色 system prompt 不注入) ───
-  // [5] 世界状态 / [6] 玩家状态
-  pushSharedStateSections(world.id, sessionId, tv, stateParts);
-
-  // [7] 状态记忆（沿用既定名字的要求在 context-guide-writing.md 里）
-  const { userMessage, lastAssistant } = resolveRecentTurnContext(uncompressedMessages);
-  const storyStateSection = renderStoryStateSection(sessionId, {
-    worldId: world.id,
-    userMessage,
-    lastAssistant,
-    budget: stateInjectionBudget,
-  }, tv);
-  if (storyStateSection) stateParts.push(storyStateSection);
-
-  // [8] 世界 State 条目（常驻 / 关键词 / AI 召回；token=0 的常驻条目已进 cached layer）
-  const triggeredEntries = await pushTriggeredEntries(sessionId, world.id, allWorldEntries, tv, entryParts);
-
-  // [8.5] 剧情摘要进 system 尾部
-  const summarySystemParts = buildSummarySystemParts(storySummary, tv);
-  const activatedEntries = selectActivatedEntries(triggeredEntries);
+  const material = await buildTurnSections(sessionId, 'writing', world, null, allWorldEntries, tv, options);
+  const system = composeSystemContent(cachedSystemParts, buildSummarySystemParts(storySummary, tv));
   const suggestionText = writing.suggestion_enabled ? tv(WRITING_SUGGESTION_PROMPT) : null;
-  return { cachedSystemParts, summarySystemParts, entryParts, stateParts, activatedEntries, suggestionText };
-}
-
-async function buildWritingMemorySections(sessionId, world, persona, options) {
-  const { diaryInjection, onRecallEvent, recallScope } = options;
-  const tv = writingTemplateVars(world, persona);
-  const memorySections = [];
-  // [10] 长期召回
-  const recallHitCount = await pushLongTermRecall(sessionId, 'writing', recallScope, tv, memorySections, onRecallEvent);
-
-  // [11] 日记注入（一次性，仅本轮生效）
-  const diarySection = renderDiarySection(diaryInjection);
-  if (diarySection) {
-    memorySections.push(diarySection);
-    log.debug('│  [11] diary injection applied (writing)');
-  }
-  return { memorySections, recallHitCount };
-}
-
-async function buildWritingSystemPrompt(sessionId, world, writing, persona, options) {
-  const core = await buildWritingCoreSystemParts(sessionId, world, writing, persona, options);
-  const { memorySections, recallHitCount } = await buildWritingMemorySections(sessionId, world, persona, {
-    diaryInjection: options.diaryInjection,
-    onRecallEvent: options.onRecallEvent,
-    recallScope: options.recallScope,
-  });
-  const { cachedContent, systemContent } = composeSystemContent(core.cachedSystemParts, core.summarySystemParts);
-  return {
-    cachedContent,
-    systemContent,
-    // 参考资料（条目/召回/日记）在前，当前状态在后、紧贴玩家发言
-    turnContext: [...core.entryParts, ...memorySections, ...core.stateParts].join('\n\n'),
-    recallHitCount,
-    activatedEntries: core.activatedEntries,
-    suggestionText: core.suggestionText,
-  };
+  return { ...system, ...material, suggestionText };
 }
 
 /**
@@ -523,10 +449,11 @@ export async function buildWritingPrompt(sessionId, options = {}) {
 
   log.info(`┌─ buildWritingPrompt  session=${sid}  world="${world.name}"`);
 
-  const { cachedContent, systemContent, turnContext, recallHitCount, activatedEntries, suggestionText } = await buildWritingSystemPrompt(
+  const context = await buildWritingSystemPrompt(
     sessionId, world, writing, persona,
     { ...options, recallScope, storySummary, uncompressedMessages, stateInjectionBudget: config.state_injection_token_budget },
   );
+  const { cachedContent, systemContent, suggestionText } = context;
 
   // ─── CONSTRUCT MESSAGES ───
   // [1-3] + [8.5] 合并为单条 system message，[12] 历史消息；代拟不带写作指令也不要选项，历史里同样不接选项
@@ -552,12 +479,13 @@ export async function buildWritingPrompt(sessionId, options = {}) {
   const temperature = world.temperature ?? writing.temperature ?? config.llm.temperature;
   const baseMaxTokens = world.max_tokens ?? writing.max_tokens ?? config.llm.max_tokens;
   const maxTokens = resolveMaxTokens(baseMaxTokens, writing.suggestion_enabled);
-  const budget = budgetTurn(messages, { turnContext, pastOptions, cachedContent, contextLimit: promptContext.contextLimit, maxTokens, mode: 'writing' });
-  messages.splice(0, messages.length, ...budget.messages);
-  recordPromptUsage(sessionId, messages, promptContext);
+  const compiled = compileTurn(messages, context, pastOptions, promptContext, maxTokens, 'writing', options.onRecallEvent);
   const sampling = parseSamplingOverrides(world.sampling_json);
   const model = writing.model || null;
 
-  log.info(`└─ buildWritingPrompt DONE  session=${sid}  msgs=${messages.length}  cached=${fmtK(cachedContent.length)}  +${Date.now() - t0}ms  temp=${temperature}  max=${maxTokens}`);
-  return { messages, temperature, maxTokens, sampling, model, recallHitCount, cacheableSystem: cachedContent, turnContext, suggestionText, activatedEntries };
+  log.info(`└─ buildWritingPrompt DONE  session=${sid}  msgs=${compiled.messages.length}  cached=${fmtK(cachedContent.length)}  +${Date.now() - t0}ms  temp=${temperature}  max=${maxTokens}`);
+  return {
+    messages: compiled.messages, temperature, maxTokens, sampling, model, recallHitCount: compiled.recallHitCount,
+    cacheableSystem: cachedContent, turnContext: compiled.turnContext, suggestionText, activatedEntries: compiled.activatedEntries,
+  };
 }

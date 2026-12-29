@@ -15,6 +15,7 @@ import {
 import { renderRecalledTurns } from '../memory/long-term-recall.js';
 import { renderStoryState } from '../memory/state-memory-render.js';
 import { MEMORY_EXPAND_MAX_TOKENS, SUGGESTION_TOKEN_RESERVE } from '../utils/constants.js';
+import { countTokens } from '../utils/token-counter.js';
 import { loadBackendPrompt } from './prompt-loader.js';
 
 /** [4.5] 标签说明：固定文本，按模式各一份，留在 cached 前缀末尾 */
@@ -74,9 +75,26 @@ export function sortTriggeredEntries(worldEntries, triggeredIds) {
 
 /** [8] 命中条目渲染 */
 export function renderTriggeredEntriesSection(triggeredEntries, tv) {
-  const entryTexts = triggeredEntries.map((entry) => `【${tv(entry.title)}】\n${tv(entry.content)}`);
+  return compileWorldEntries(triggeredEntries, tv)?.text ?? null;
+}
+
+export function compileWorldEntries(triggeredEntries, tv, budget = Infinity) {
+  const entries = [];
+  const entryTexts = [];
+  let room = budget;
+  for (const entry of triggeredEntries) {
+    const text = `【${tv(entry.title)}】\n${tv(entry.content)}`;
+    if (Number.isFinite(room)) {
+      const cost = countTokens(entryTexts.length ? '\n\n' + text : `<world_entries>\n${text}\n</world_entries>\n\n`);
+      if (cost > room) continue;
+      room -= cost;
+    }
+    entries.push(entry);
+    entryTexts.push(text);
+  }
   if (entryTexts.length === 0) return null;
-  return `<world_entries>\n${entryTexts.join('\n\n')}\n</world_entries>`;
+  const text = `<world_entries>\n${entryTexts.join('\n\n')}\n</world_entries>`;
+  return { kind: 'entries', text, entries };
 }
 
 /** [8.5] 剧情摘要：在用的压缩块按轮次先后排列（见 memory/context/assembly.js）；为空时返回 null */
