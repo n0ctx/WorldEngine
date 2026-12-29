@@ -9,6 +9,12 @@ test('countTokens：空串/nullish 返回 0', () => {
   assert.equal(countTokens(undefined), 0);
 });
 
+test('估算保留代理对、孤立代理项及多模态数组的计数规则', () => {
+  assert.equal(countTokens('😀😀😀😀'), 1);
+  assert.equal(countTokens('\ud800a\udfff。'), 2);
+  assert.equal(countTokens(['前文', { type: 'image_url' }, 'abc', 'def']), 2);
+});
+
 test('countTokens：纯英文按 0.25 计', () => {
   // "abcd" → 4 字符 * 0.25 = 1
   assert.equal(countTokens('abcd'), 1);

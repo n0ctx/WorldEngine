@@ -1,5 +1,8 @@
-// 中文字符范围（CJK Unified Ideographs 主区 + 常见标点）
-const CJK_REGEX = /[\u4e00-\u9fff\u3400-\u4dbf\u3000-\u303f\uff00-\uffef]/;
+// 保持原有中日韩文字及标点范围，避免对长篇正文逐字创建字符串并执行正则。
+function isCjk(code) {
+  return (code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf)
+    || (code >= 0x3000 && code <= 0x303f) || (code >= 0xff00 && code <= 0xffef);
+}
 /** 每个中文字符折算的 token 数 */
 const CJK_TOKENS_PER_CHAR = 0.78;
 
@@ -13,12 +16,19 @@ export function countTokens(text) {
 
   let cjkCount = 0;
   let otherCount = 0;
-  for (const ch of text) {
-    if (CJK_REGEX.test(ch)) {
-      cjkCount++;
-    } else {
-      otherCount++;
+  // 旧调用方可能传入多模态数组，维持逐元素估算。
+  if (typeof text !== 'string') {
+    for (const part of text) {
+      if (Array.from(String(part)).some(ch => isCjk(ch.codePointAt(0)))) cjkCount++;
+      else otherCount++;
     }
+    return Math.ceil(cjkCount * CJK_TOKENS_PER_CHAR + otherCount * 0.25);
+  }
+  for (let i = 0; i < text.length; i++) {
+    const code = text.codePointAt(i);
+    if (isCjk(code)) cjkCount++;
+    else otherCount++;
+    if (code > 0xffff) i++; // 与 for…of 一样，代理对只计一次。
   }
   return Math.ceil(cjkCount * CJK_TOKENS_PER_CHAR + otherCount * 0.25);
 }
