@@ -35,6 +35,21 @@ describe('DesignLabPage', () => {
     vi.restoreAllMocks();
   });
 
+  it('从试读链接直达书架，切换主题不会丢失行动草稿', async () => {
+    const url = window.location.href;
+    try {
+      window.history.replaceState(null, '', '/dev/design#reading');
+      render(<MemoryRouter><DesignLabPage /></MemoryRouter>);
+      fireEvent.click(await screen.findByRole('button', { name: /继续阅读/ }));
+      fireEvent.change(screen.getByLabelText('下一步行动'), { target: { value: '我看向窗外。' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Neon Noir' }));
+      expect(screen.getByLabelText('下一步行动')).toHaveValue('我看向窗外。');
+      expect(configApi.updateConfig).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, '', url);
+    }
+  });
+
   it('可切到「视觉」分页', async () => {
     render(<MemoryRouter><DesignLabPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: '视觉' }));

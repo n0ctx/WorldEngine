@@ -13,6 +13,7 @@ import './lab.css';
 import './sketch/sketch.css';
 import GraphicsTab from './GraphicsTab.jsx';
 import MotionTab from './MotionTab.jsx';
+import ReadingTab from './sketch/ReadingTab.jsx';
 import VisualTab from './VisualTab.jsx';
 
 const ACCENTS = [
@@ -23,6 +24,7 @@ const ACCENTS = [
 ];
 
 const TABS = [
+  { key: 'reading', label: '新版试读', Content: ReadingTab },
   { key: 'motion', label: '动效', Content: MotionTab },
   { key: 'visual', label: '视觉', Content: VisualTab },
   { key: 'graphics', label: '图形', Content: GraphicsTab },
@@ -49,7 +51,7 @@ function ChipGroup({ label, items, isActive, onSelect }) {
 
 export default function DesignLabPage() {
   const { reduced, pack } = useMotion();
-  const [tab, setTab] = useState(TABS[0].key);
+  const [tab, setTab] = useState(() => window.location.hash === '#reading' ? 'reading' : 'motion');
   const [accent, setAccent] = useState(ACCENTS[0].color);
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
 
