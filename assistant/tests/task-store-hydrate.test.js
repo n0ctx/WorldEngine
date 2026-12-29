@@ -129,6 +129,20 @@ test('hydrate: SQLite 优先，冲突文件保留但删除任务后不会重新�
   assert.deepEqual(archived, [2, 20].map((updatedAt) => ({ ...legacy(id), updatedAt })));
 });
 
+test('hydrate: 长文件名冲突仍能归档，删除任务不会丢失旧副本', () => {
+  const id = `task-${'a'.repeat(230)}`;
+  const raw = JSON.stringify(legacy(id));
+  insert.run(id, 'completed', '{}', '[]', '[]', null, 1, null, 1);
+  fs.writeFileSync(sidecar(id), raw);
+  taskStore.hydrateAssistantTasks();
+  taskStore.deleteTask(id);
+  assert.equal(readRow.get(id), undefined);
+  assert.equal(fs.existsSync(sidecar(id)), false);
+  const files = fs.readdirSync(sandbox.assistantStateDir);
+  assert.ok(files.some((name) => name.endsWith('.conflict') &&
+    fs.readFileSync(path.join(sandbox.assistantStateDir, name), 'utf8') === raw));
+});
+
 test('hydrate: 清理失败后重启不回滚新消息，也不重新排入已取出的消息', async (t) => {
   const id = 'task-cleanup';
   fs.writeFileSync(sidecar(id), JSON.stringify(legacy(id)));
@@ -174,6 +188,35 @@ test('hydrate: 无关 JSON 和文件名不匹配的任务不能导入或删除�
   taskStore.hydrateAssistantTasks();
   assert.equal(readRow.get(id), undefined);
   assert.equal(fs.readFileSync(sidecar(id), 'utf8'), 'broken');
+});
+
+test('hydrate: 归档被锁时保留权威行，改为淘汰下一条，重启不重放旧队列', async (t) => {
+  const id = 'task-locked';
+  const raw = JSON.stringify(legacy(id));
+  const store = await freshImportUncached('assistant/server/task-store.js');
+  const count = sandbox.db.prepare('SELECT COUNT(*) AS n FROM assistant_tasks').get().n;
+  t.after(() => sandbox.db.exec("DELETE FROM assistant_tasks WHERE id LIKE 'task-fill%' OR id = 'task-locked'"));
+  insert.run(id, 'completed', '{}', '[]', '[]', null, 1, null, 1);
+  for (let i = 0; i < store.MAX_RETAINED_TASKS - count; i++) {
+    insert.run(`task-fill${i}`, 'completed', '{}', '[]', '[]', null, 1, null, i + 2);
+  }
+  fs.writeFileSync(sidecar(id), raw);
+  const rename = t.mock.method(fs, 'renameSync', () => { throw new Error('busy'); });
+  store.hydrateAssistantTasks();
+  assert.equal(store.getTask(id)?.status, 'completed');
+  assert.equal(store.getTask('task-fill0'), null);
+  assert.equal(readRow.get('task-fill0'), undefined);
+  assert.ok(readRow.get('task-fill1'));
+  store.deleteTask(id);
+  assert.ok(store.getTask(id));
+  assert.equal(readRow.get(id).pending_user_messages_json, '[]');
+  assert.equal(fs.readFileSync(sidecar(id), 'utf8'), raw);
+  rename.mock.restore();
+  const restarted = await freshImportUncached('assistant/server/task-store.js');
+  restarted.hydrateAssistantTasks();
+  assert.equal(restarted.getTask(id).status, 'completed');
+  assert.deepEqual(restarted.takeUserMessages(id), []);
+  assert.equal(fs.existsSync(sidecar(id)), false);
 });
 
 test('hydrate: 无法识别的消息队列不得按空队列导入并删除原件', () => {

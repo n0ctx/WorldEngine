@@ -71,7 +71,7 @@ function evictOldTasks() {
   let excess = tasks.size - MAX_RETAINED_TASKS;
   for (const task of candidates) {
     if (excess <= 0) break;
-    deleteTask(task.id);
+    if (!tryDeleteTask(task.id)) continue;
     log.info(`EVICT  ${formatMeta({ taskId: task.id, status: task.status, retained: tasks.size })}`);
     excess -= 1;
   }
@@ -351,18 +351,26 @@ export function setContextUsage(id, usage) {
 }
 
 export function deleteTask(id) {
-  tasks.delete(id);
-  sseClients.delete(id);
+  tryDeleteTask(id);
+}
+
+function tryDeleteTask(id) {
+  // 先移出旧副本，否则删掉权威行后重启会重新导入已消费的消息。
+  try {
+    archiveTaskFile(id);
+  } catch (err) {
+    log.warn(`DELETE_ARCHIVE_FAIL  ${formatMeta({ taskId: id, error: err.message })}`);
+    return false;
+  }
   try {
     deleteAssistantTask(id);
   } catch (err) {
     log.warn(`DELETE_DB_FAIL  ${formatMeta({ taskId: id, error: err.message })}`);
+    return false;
   }
-  try {
-    deleteTaskFile(id);
-  } catch (err) {
-    log.warn(`DELETE_FILE_FAIL  ${formatMeta({ taskId: id, error: err.message })}`);
-  }
+  tasks.delete(id);
+  sseClients.delete(id);
+  return true;
 }
 
 export function appendMessage(id, msg) {

@@ -50,8 +50,13 @@ export function deleteTaskFile(taskId) {
 // 冲突副本可能有独有的消息；移出扫描范围，避免删除 DB 任务后再次导入。
 export function archiveTaskFile(taskId) {
   assertId(taskId);
-  const target = path.join(resolveDir(), `${taskId}.json`);
-  fs.renameSync(target, `${target}.${randomUUID()}.conflict`);
+  const dir = resolveDir();
+  const target = path.join(dir, `${taskId}.json`);
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (!stat?.isFile()) return;
+  // 文件名只含 ASCII；截短前缀，给 UUID 和后缀留足空间。
+  const archive = `${taskId.slice(0, 128)}.json.${randomUUID()}.conflict`;
+  fs.renameSync(target, path.join(dir, archive));
 }
 
 export function readAllTasks() {
