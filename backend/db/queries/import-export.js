@@ -3,7 +3,6 @@
  *
  * 导出：按导出格式需要的列读取；状态字段未做 JSON 解析，由服务层处理。
  * 导入：insert*Rows 接收按列名组织的行对象，缺失的列写 NULL；多行写入复用同一条预编译语句并在事务内执行。
- * 服务层用 runImportTransaction 把一次导入（含头像写盘）包在同一个事务里，嵌套调用会成为 SAVEPOINT。
  */
 
 import db from '../index.js';
@@ -51,11 +50,6 @@ function insertRows(table, columns, rows) {
   db.transaction(() => {
     for (const row of rows) insert.run(...columns.map((column) => row[column] ?? null));
   })();
-}
-
-/** 在同一连接上原子执行一次导入；callback 的返回值原样返回 */
-export function runImportTransaction(callback) {
-  return db.transaction(callback)();
 }
 
 // ─── 导出 ────────────────────────────────────────────────────────────────────

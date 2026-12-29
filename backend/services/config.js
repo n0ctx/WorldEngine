@@ -9,7 +9,7 @@ import { isSupportedProvider } from '../llm/providers/supported.js';
 const log = createLogger('svc', 'green');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CONFIG_PATH = process.env.WE_CONFIG_PATH
+export const CONFIG_PATH = process.env.WE_CONFIG_PATH
   || (process.env.WE_DATA_DIR
     ? path.resolve(process.env.WE_DATA_DIR, 'config.json')
     : path.resolve(__dirname, '..', '..', 'data', 'config.json'));
@@ -544,10 +544,10 @@ function mergeConfigPatch(current, patch) {
   return normalizeConfigForPersist(deepMerge(current, patch));
 }
 
-const { getConfig, writeConfigFile, applyImportConfig } = createConfigFile(
+const { getConfig, writeConfigFile, prepareImportConfig } = createConfigFile(
   CONFIG_PATH, DEFAULT_CONFIG, normalizeLoadedConfig, mergeConfigPatch,
 );
-export { getConfig, applyImportConfig };
+export { getConfig, prepareImportConfig };
 
 /**
  * 部分更新配置（深度合并），返回更新后的完整配置

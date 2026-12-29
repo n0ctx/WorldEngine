@@ -56,20 +56,15 @@ export function createConfigFile(configPath, defaults, normalizeLoadedConfig, me
     return structuredClone(cached.config);
   }
 
-  /** 导入最后一步：按原顺序合并，写一次；返回 SQLite 提交失败时的恢复操作。 */
-  function applyImportConfig(patches) {
+  /** 只在内存中合并，由导入事务负责持久化；下次读取重新加载最终文件。 */
+  function prepareImportConfig(patches) {
     const previous = fs.existsSync(configPath) ? fs.readFileSync(configPath, 'utf8') : null;
     const current = previous === null ? structuredClone(defaults) : JSON.parse(previous);
     if (previous !== null) normalizeLoadedConfig(current);
     const merged = patches.reduce(mergeConfigPatch, current);
-    const contents = writeConfigFile(merged);
-    return () => {
-      cached = null;
-      if (fs.readFileSync(configPath, 'utf8') !== contents) throw new Error('配置已被其他程序修改，未覆盖');
-      if (previous === null) fs.unlinkSync(configPath);
-      else replaceConfigFile(configPath, previous);
-    };
+    cached = null;
+    return { previous, contents: JSON.stringify(merged, null, 2) };
   }
 
-  return { getConfig, writeConfigFile, applyImportConfig };
+  return { getConfig, writeConfigFile, prepareImportConfig };
 }

@@ -8,8 +8,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // 代理支持：优先读取 data/config.json 中的 proxy_url，其次读取环境变量
 import { applyProxy } from './utils/proxy.js';
 import { getConfig as _getStartupConfig } from './services/config.js';
+import { recoverImport } from './services/import-export-storage.js';
 {
-  const startupConfig = _getStartupConfig();
+  const startupConfig = recoverImport(_getStartupConfig);
   const proxyUrl = startupConfig.proxy_url
     || process.env.https_proxy || process.env.HTTPS_PROXY
     || process.env.http_proxy || process.env.HTTP_PROXY
