@@ -16,6 +16,12 @@ const worker = `
   if (process.env.NO_LINKS === '1') {
     fs.linkSync = () => { throw Object.assign(new Error('no links'), { code: 'ENOTSUP' }); };
   }
+  const open = fs.openSync;
+  fs.openSync = (file, ...args) => {
+    const fd = open(file, ...args);
+    if (point === 'empty' && String(file).endsWith('.png') && args[0] === 'wx') kill();
+    return fd;
+  };
   const write = fs.writeFileSync;
   fs.writeFileSync = (file, data, ...args) => {
     if (point === 'partial' && typeof file === 'number' && Buffer.isBuffer(data)) {
@@ -132,6 +138,37 @@ for (const noLinks of [true, false]) {
   assert.equal(fs.readFileSync(path.join(avatars, target), 'utf8'), 'external');
   });
 }
+
+test('无硬链接：独占创建后立即终止，重启不留空图', t => {
+  const { run, avatars } = setup(t);
+  run('empty', true);
+  run();
+  run();
+  assert.deepEqual(fs.readdirSync(avatars), ['existing.png']);
+});
+
+test('无硬链接：发布后外部截短封面，重启保留编辑', t => {
+  const { run, avatars } = setup(t);
+  run('rename', true);
+  const file = fs.readdirSync(avatars).find(name => name.endsWith('.png') && name !== 'existing.png');
+  fs.truncateSync(path.join(avatars, file), 1);
+  run();
+  assert.equal(fs.readFileSync(path.join(avatars, file), 'utf8'), 'a');
+});
+
+test('归档冲突时中断后，外部恢复导入版也能正常启动', t => {
+  const { run, configPath, root } = setup(t);
+  run('settings');
+  const imported = fs.readFileSync(configPath);
+  fs.writeFileSync(configPath, '{}');
+  run('conflict');
+  fs.writeFileSync(configPath, imported);
+  run();
+  run();
+  const archive = fs.readdirSync(root).find(name => name.endsWith('.old.conflict'));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, archive))).global_system_prompt, 'old');
+  assert.equal(JSON.parse(fs.readFileSync(configPath)).global_system_prompt, 'new');
+});
 
 test('无硬链接：图片只写入一部分就终止，重启撤销本次写入', t => {
   const { run, avatars } = setup(t);

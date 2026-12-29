@@ -30,16 +30,22 @@ function writeJournal(journal, manifest) {
 // exFAT 等无硬链接卷：独占创建目标（撞名仍抛 EEXIST），先记录目标身份再写内容，
 // 恢复时凭身份区分本次写入与被外部替换的文件。
 function publishWithoutHardLink(journal, manifest, entry, target, bytes) {
+  if (stat(target)) throw Object.assign(new Error('EEXIST: 图片已存在'), { code: 'EEXIST' });
+  entry.phase = 'creating';
+  writeJournal(journal, manifest);
   const fd = fs.openSync(target, 'wx', 0o600);
   try {
     const info = fs.fstatSync(fd, { bigint: true });
     entry.dev = String(info.dev);
     entry.ino = String(info.ino);
+    entry.phase = 'writing';
     writeJournal(journal, manifest);
     fs.writeFileSync(fd, bytes);
   } finally {
     fs.closeSync(fd);
   }
+  entry.phase = 'published';
+  writeJournal(journal, manifest);
 }
 
 // 先发布完整清单，再写任何业务文件。SQLite 提交后同一份清单只用于清理暂存文件。
@@ -75,11 +81,17 @@ export function publishImportFiles(dbPath, images, config) {
 function undoImage(target, tmp, hash, entry) {
   const current = stat(target);
   if (!current || !current.isFile()) return;
+  // 独占创建和登记身份之间若进程中断，空文件的所有权无法证明，隔离而非删除。
+  if (entry.phase === 'creating') {
+    if (current.size === 0n) fs.renameSync(target, path.join(UPLOADS_DIR, `${randomUUID()}.empty.conflict`));
+    return;
+  }
   if (entry.dev != null) {
     // 原地编辑不会改变文件身份；只有完整内容或与暂存内容吻合的中断写入才归本次导入。
     if (String(current.dev) !== entry.dev || String(current.ino) !== entry.ino) return;
     const staged = stat(tmp);
     if (!staged?.isFile() || current.size > staged.size) return;
+    if (entry.phase !== 'writing' && current.size !== staged.size) return;
     const original = fs.readFileSync(tmp);
     if (digest(original) === hash && original.subarray(0, Number(current.size)).equals(fs.readFileSync(target))) {
       remove(target);

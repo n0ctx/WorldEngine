@@ -64,6 +64,19 @@ test('封面重名时不覆盖或删除旧文件', (t) => {
   assert.deepEqual(snapshot(), before);
 });
 
+test('无硬链接：记录目标身份时写清单失败，撤销空图片且不改配置', t => {
+  t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('no links'), { code: 'ENOTSUP' }); });
+  const rename = fs.renameSync;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to.endsWith('.import-pending') && JSON.parse(fs.readFileSync(from)).images[0].dev) {
+      throw new Error('记录身份失败');
+    }
+    return rename(from, to);
+  });
+  assert.throws(() => importWorld(world), /记录身份失败/);
+  assert.deepEqual(snapshot(), before);
+});
+
 test('无硬链接时同名同内容的封面仍然保留，导入不写数据库', (t) => {
   t.mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('no links'), { code: 'ENOTSUP' }); });
   t.mock.method(crypto, 'randomUUID', () => 'existing');

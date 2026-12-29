@@ -24,6 +24,8 @@ export function recoverConfig(id, config, committed) {
     remove(backup);
     return false;
   }
+  // 归档成功就是冲突处理完成的标记，之后的任何外部版本都不应再次回滚。
+  if (config.before !== null && fileDigest(archive) === config.before) return true;
   const current = fileDigest(CONFIG_PATH);
   if (current === config.after) {
     if (config.before === null) fs.unlinkSync(CONFIG_PATH);
@@ -33,7 +35,6 @@ export function recoverConfig(id, config, committed) {
     }
   } else if (current !== config.before && config.before !== null) {
     // 保留外部修改及原配置。归档后再次中断时仍可辨认这次冲突。
-    if (fileDigest(archive) === config.before) return true;
     if (fileDigest(backup) === config.before) {
       if (stat(archive)) throw new Error('导入前的配置归档已存在，未覆盖');
       fs.renameSync(backup, archive);
