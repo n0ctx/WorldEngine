@@ -8,7 +8,7 @@
  *        [--fail compress,middle] [--max-output 1024] [--assert-main-window 1] [--cadence rapid] [--local-recall 1]
  *
  * --fail 模拟指定调用失败。--cadence rapid 不在轮间特意等待维护任务。
- * --assert-main-window 1 要求所有剧情请求到达主模型且输入与输出预留未超过窗口。
+ * --assert-main-window 1 要求所有剧情请求（含第 999 轮探针）成功调用主模型且输入与输出预留未超过窗口。
  *
  * 对给定检出目录启动一个独立的后端（临时数据目录，不碰真实数据），模型指向本目录的 fake-llm.mjs，
  * 用固定种子的虚构语料走完 --rounds 轮对话：中途在 --restart-at 轮后重启后端一次，结束后删掉第
@@ -20,6 +20,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -49,31 +50,45 @@ async function freePort() {
   return port;
 }
 
-async function startBackend(repo, dataDir, port) {
+async function startBackend(backend) {
+  const { repo, dataDir, port, base } = backend;
   const child = spawn(process.execPath, ['server.js'], {
     cwd: path.join(repo, 'backend'),
-    env: { ...process.env, PORT: String(port), WE_DATA_DIR: dataDir, WE_LLM_RETRY_MAX: '0', NODE_ENV: 'production' },
+    // 不继承外部数据路径、模型配置、代理或 Node 启动参数。
+    env: {
+      SystemRoot: process.env.SystemRoot,
+      HOME: dataDir, USERPROFILE: dataDir, TMPDIR: dataDir, TEMP: dataDir, TMP: dataDir,
+      HOST: '127.0.0.1', PORT: String(port), NODE_ENV: 'production', WE_LLM_RETRY_MAX: '0',
+      WE_DATA_DIR: dataDir,
+      WE_DB_PATH: path.join(dataDir, 'worldengine.db'),
+      WE_CONFIG_PATH: path.join(dataDir, 'config.json'),
+      WE_UPLOADS_DIR: path.join(dataDir, 'uploads'),
+      ASSISTANT_STATE_DIR: path.join(dataDir, 'assistant'),
+    },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
+  backend.child = child;
   let stderr = '';
   child.stderr.on('data', (chunk) => { stderr += chunk; });
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 200; i++) {
+  await once(child, 'spawn');
+  const deadline = performance.now() + 20000;
+  while (performance.now() < deadline) {
     try {
-      if ((await fetch(`${base}/api/worlds`)).ok) return { child, base };
+      if ((await fetch(`${base}/api/worlds`, { signal: AbortSignal.timeout(1000) })).ok) return;
     } catch { /* 还没起来 */ }
-    if (child.exitCode != null) throw new Error(`后端启动失败：${stderr}`);
+    if (child.exitCode != null || child.signalCode != null) throw new Error(`后端启动失败：${stderr}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error('后端启动超时');
 }
 
 async function stopBackend(backend) {
-  if (backend.child.exitCode != null) return;
-  await new Promise((resolve) => {
-    backend.child.once('exit', resolve);
-    backend.child.kill('SIGTERM');
-  });
+  const { child } = backend;
+  if (!child?.pid || child.exitCode != null || child.signalCode != null) return;
+  const exited = once(child, 'exit');
+  child.kill('SIGTERM');
+  const force = setTimeout(() => child.kill('SIGKILL'), 3000);
+  try { await exited; } finally { clearTimeout(force); }
 }
 
 async function api(base, method, url, body) {
@@ -125,7 +140,7 @@ function retention(prompt, corpus, round) {
     fulfilRound.set(fact.text.match(/对(.+?)的承诺/)[1] + fact.text.match(/已经(.+?)，/)[1], fact.round);
   }
   const openPromises = earlier.filter((fact) => fact.kind === 'promise' && !(fulfilRound.get(fact.who + fact.task) < round));
-  const kept = (list) => list.filter((fact) => prompt.includes(factKey(fact))).length;
+  const kept = (list) => prompt ? list.filter((fact) => prompt.includes(factKey(fact))).length : null;
   return {
     facts: earlier.length,
     factsKept: kept(earlier),
@@ -151,9 +166,9 @@ function writeConfig(dataDir, fakePort, args) {
   }, null, 2));
 }
 
-/** 建世界、角色、会话，走完语料；在 restartAt 轮后重启一次后端。返回每轮耗时与仍在运行的后端 */
-async function playCorpus(repo, dataDir, port, corpus, fake, args) {
-  let backend = await startBackend(repo, dataDir, port);
+/** 建世界、角色、会话，走完语料；在 restartAt 轮后重启一次后端。 */
+async function playCorpus(backend, corpus, fake, args) {
+  await startBackend(backend);
   const world = await api(backend.base, 'POST', '/api/worlds', { name: '雾川（评测）', profile_defaults: { time: '1000-03-07' } });
   const character = await api(backend.base, 'POST', `/api/worlds/${world.id}/characters`, { name: '旁白', system_prompt: '你是这个故事的叙述者。' });
   const session = await api(backend.base, 'POST', `/api/characters/${character.id}/sessions`, {});
@@ -164,17 +179,19 @@ async function playCorpus(repo, dataDir, port, corpus, fake, args) {
     turns.push({ round: entry.round, ms, firstTextMs, failures: failures.length });
     if (entry.round === args.restartAt) {
       await stopBackend(backend);
-      backend = await startBackend(repo, dataDir, port);
+      await startBackend(backend);
     }
   }
   await fake.idle();
-  return { backend, session, turns };
+  await rollbackAndProbe(backend, session, fake, args);
+  return turns;
 }
 
 /** 删掉第 rollbackTo+1 轮起的消息（回退），再发一轮探针 */
 async function rollbackAndProbe(backend, session, fake, args) {
   const messages = await api(backend.base, 'GET', `/api/sessions/${session.id}/messages`);
   const cut = messages.find((msg) => msg.role === 'user' && msg.content.includes(`（第${args.rollbackTo + 1}轮）`));
+  if (!cut) throw new Error(`无法回退：找不到第 ${args.rollbackTo + 1} 轮用户消息`);
   await api(backend.base, 'DELETE', `/api/sessions/${session.id}/messages/${cut.id}`);
   await chat(backend.base, session.id, ROLLBACK_PROBE);
   await fake.idle();
@@ -195,6 +212,7 @@ function summarizeRun({ repo, args, corpus, calls, turns }) {
   const mainCalls = calls.filter((call) => call.kind === 'main');
   const mainByRound = new Map(mainCalls.filter((call) => call.round).map((call) => [call.round, call]));
   const probe = mainByRound.get(999);
+  const probePrompt = probe?.prompt;
   const keptKeys = new Set(corpus.facts.filter((fact) => fact.round <= args.rollbackTo).map(factKey));
   const undone = corpus.facts.filter((fact) => fact.round > args.rollbackTo && !keptKeys.has(factKey(fact)));
   const result = {
@@ -203,8 +221,9 @@ function summarizeRun({ repo, args, corpus, calls, turns }) {
     checkpoints: CHECKPOINTS.filter((round) => round <= args.rounds).map((round) => ({
       round,
       promptTokens: mainByRound.get(round)?.promptTokens ?? null,
-      ...retention(mainByRound.get(round)?.prompt ?? '', corpus, round),
+      ...retention(mainByRound.get(round)?.prompt, corpus, round),
     })),
+    mainFailedRounds: mainCalls.filter((call) => call.failed).map((call) => call.round),
     mainTurnsReached: turns.filter(({ round }) => mainByRound.has(round)).length,
     maxPromptTokens: Math.max(0, ...mainCalls.map((call) => call.promptTokens)),
     inputTokens: {
@@ -217,9 +236,9 @@ function summarizeRun({ repo, args, corpus, calls, turns }) {
     rollback: {
       probeReachedMain: !!probe,
       undoneFacts: undone.length,
-      leakedFacts: probe ? undone.filter((fact) => probe.prompt.includes(factKey(fact))).length : null,
+      leakedFacts: probePrompt ? undone.filter((fact) => probePrompt.includes(factKey(fact))).length : null,
       probePromptTokens: probe?.promptTokens ?? null,
-      factsKeptAfterRollback: retention(probe?.prompt ?? '', corpus, args.rollbackTo + 1),
+      factsKeptAfterRollback: probePrompt ? retention(probePrompt, corpus, args.rollbackTo + 1) : null,
     },
     turnMs: {
       p50: percentile(turns.map((turn) => turn.ms), 0.5),
@@ -237,9 +256,23 @@ function summarizeRun({ repo, args, corpus, calls, turns }) {
 function writeResult(out, { result, prompts }) {
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(result, null, 2));
-  fs.writeFileSync(out.replace(/\.json$/, '.prompts.json'), JSON.stringify(prompts, null, 2));
+  const promptsPath = `${out.replace(/\.json$/, '')}.prompts.json`;
+  fs.writeFileSync(promptsPath, JSON.stringify(prompts, null, 2));
   const { promptTokensByRound: _byRound, ...brief } = result;
   console.log(JSON.stringify(brief, null, 2));
+}
+
+function assertMainWindow({ result, prompts }) {
+  if (result.mainFailedRounds.length) {
+    throw new Error(`主模型调用失败，轮次：${result.mainFailedRounds.join(', ')}（999 为回退探针）`);
+  }
+  if (result.mainTurnsReached !== result.params.rounds) {
+    throw new Error(`到达主模型的剧情轮次不足：${result.mainTurnsReached}/${result.params.rounds}`);
+  }
+  if (!prompts[999]) throw new Error('未收到回退探针的主模型提示词');
+  if (result.windowViolations.some(({ kind }) => kind === 'main')) {
+    throw new Error('主模型输入和输出预留超过了窗口');
+  }
 }
 
 async function main() {
@@ -248,19 +281,19 @@ async function main() {
   const corpus = buildStoryCorpus({ rounds: args.rounds, seed: args.seed });
   const fake = await startFakeLlm({ corpus, contextLimit: args.ctx, failKinds: args.fail?.split(',') });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'we-eval-context-'));
-  writeConfig(dataDir, fake.port, args);
-  const port = await freePort();
   try {
-    const { backend, session, turns } = await playCorpus(repo, dataDir, port, corpus, fake, args);
-    await rollbackAndProbe(backend, session, fake, args);
-    await stopBackend(backend);
+    writeConfig(dataDir, fake.port, args);
+    const port = await freePort();
+    const backend = { repo, dataDir, port, base: `http://127.0.0.1:${port}` };
+    let turns;
+    try {
+      turns = await playCorpus(backend, corpus, fake, args);
+    } finally {
+      await stopBackend(backend);
+    }
     const report = summarizeRun({ repo, args, corpus, calls: fake.calls, turns });
     writeResult(args.out, report);
-    const { result } = report;
-    if (args.assertMainWindow && (result.mainTurnsReached !== args.rounds || !result.rollback.probeReachedMain
-      || result.windowViolations.some(({ kind }) => kind === 'main'))) {
-      throw new Error('有剧情请求未到达主模型，或输入和输出预留超过了窗口');
-    }
+    if (args.assertMainWindow) assertMainWindow(report);
   } finally {
     await fake.close();
     fs.rmSync(dataDir, { recursive: true, force: true });
