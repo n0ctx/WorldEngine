@@ -109,13 +109,19 @@ export async function downloadGlobalSettings(mode = SETTINGS_MODE.CHAT) {
 
 export class ImportOutcomeUnknown extends Error {}
 
-// 请求发出后，连接中断或成功响应损坏都不能说明写入已回滚。
+// 代理可能在后端写入后才断开，超时、网关错误和没有错误说明的 5xx 都不能确认写入失败。
+function isImportRejection(error) {
+  if (!(error instanceof HttpError)) return false;
+  if ([408, 502, 503, 504].includes(error.status)) return false;
+  return error.status < 500 || error.hasReason;
+}
+
 async function submitImport(url, body, confirmed) {
   let result;
   try {
     result = await request(url, { method: 'POST', body });
   } catch (error) {
-    if (error instanceof HttpError) throw error;
+    if (isImportRejection(error)) throw error;
     throw new ImportOutcomeUnknown('无法确认导入结果', { cause: error });
   }
   if (!confirmed(result)) throw new ImportOutcomeUnknown('无法确认导入结果');

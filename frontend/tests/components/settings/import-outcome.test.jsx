@@ -25,6 +25,12 @@ describe.each([
 
   it.each([
     ['连接中断', async () => { throw new TypeError('Failed to fetch'); }],
+    ['代理返回空 502', async () => new Response(null, { status: 502 })],
+    ['请求超时', async () => new Response(null, { status: 408 })],
+    ['网关超时', async () => Response.json({ error: 'Gateway Timeout' }, { status: 504 })],
+    ['代理不可用', async () => Response.json({ error: 'Service Unavailable' }, { status: 503 })],
+    ['500 没有错误说明', async () => new Response(null, { status: 500 })],
+    ['500 仅有 HTML', async () => new Response('<html>Proxy error</html>', { status: 500 })],
     ['响应截断', async () => new Response('{')],
     ['响应为空', async () => new Response(null, { status: 204 })],
     ['响应缺少导入结果', async () => Response.json({})],
@@ -50,9 +56,13 @@ describe.each([
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  it('保留服务器明确拒绝的原因', async () => {
-    const refresh = await submit(async () => Response.json({ error: '格式不正确' }, { status: 400 }));
-    expect(await screen.findByText('导入失败：格式不正确')).toBeInTheDocument();
+  it.each([
+    [400, '格式不正确', '格式不正确'],
+    [413, null, '请求失败：413'],
+    [500, '导入已回滚', '导入已回滚'],
+  ])('保留服务器明确拒绝的原因（%i）', async (status, error, expected) => {
+    const refresh = await submit(async () => error ? Response.json({ error }, { status }) : new Response(null, { status }));
+    expect(await screen.findByText(`导入失败：${expected}`)).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledOnce();
     expect(refresh).not.toHaveBeenCalled();
   });
