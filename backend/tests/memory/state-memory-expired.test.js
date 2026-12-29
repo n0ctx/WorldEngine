@@ -11,6 +11,7 @@ after(() => sandbox.cleanup());
 
 const {
   upsertEntity, upsertPresence, upsertProfileField, upsertThread, listThreads, rollbackStateMemory,
+  upsertDynamicState, upsertRelation,
 } = await freshImport('backend/db/queries/state-memory.js');
 const { applyStateMemoryOps } = await freshImport('backend/memory/state-memory-apply.js');
 const { renderStoryState } = await freshImport('backend/memory/state-memory-render.js');
@@ -77,6 +78,32 @@ test('只换入命中的过期债务，不召回无关类型、已关闭和无�
   assert.match(render(), /进行中：［承诺］核对账本/);
   assert.doesNotMatch(render(), /旧谜团|账本[甲乙丙]/);
   assert.ok(countTokens(render()) <= countTokens(previous));
+});
+
+test('写作禁令只约束所在分句，后面的具体追问仍能唤起旧事', () => {
+  const { render, advance, thread } = scene();
+  thread(1, '凭当票向许伯归还账本');
+  advance(2, '1000-03-16T08:00');
+  assert.match(render('不要切换视角。那张当票的事，后来呢？'), /期限已过.*凭当票/);
+  assert.equal(render('不要提当票。继续写林晚。'), render(''));
+});
+
+test('宽预算下换出大段经历，保留现状、关系、活跃事项和后面的短衣着', () => {
+  const { sessionId, render, advance, thread } = scene();
+  upsertProfileField(sessionId, 'a', 'outfit', '["青绸外袍"]', '', 1);
+  upsertDynamicState(sessionId, 'a', '密信', '藏在南窗第三块砖下', 1);
+  upsertRelation(sessionId, { relationId: 'r1', seq: 1, subjectId: 'a', predicate: '受雇于', objectValue: '北岸商会' }, 1);
+  thread(1, '等待渡船', { deadline: null });
+  thread(2, '凭当票归还账本', { kind: '债务' });
+  advance(2, '1000-03-16T08:00');
+  const text = render('当票呢？', 3000);
+  assert.match(text, /期限已过.*凭当票/);
+  assert.match(text, /密信=藏在南窗第三块砖下/);
+  assert.match(text, /受雇于→ 北岸商会/);
+  assert.match(text, /进行中.*等待渡船/);
+  assert.match(text, /穿着：青绸外袍/);
+  assert.doesNotMatch(text, /经历：/);
+  assert.ok(countTokens(text) <= countTokens(render('')));
 });
 
 test('展开模板后仍以同一轮原本会注入的文本为上限，放不下时不挤掉既有命中', () => {

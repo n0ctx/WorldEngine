@@ -448,11 +448,15 @@ const wordSegmenter = new Intl.Segmenter('zh', { granularity: 'word' });
 const CUE_WINDOW = 512;
 const MAX_TRIALS = 16;
 
-function turnWords(userMessage) {
+function turnWords(userMessage, omitNegated = false) {
   const words = new Set();
-  const cue = userMessage.length > 2 * CUE_WINDOW
+  let cue = userMessage.length > 2 * CUE_WINDOW
     ? userMessage.slice(0, CUE_WINDOW) + '\n' + userMessage.slice(-CUE_WINDOW)
     : userMessage;
+  if (omitNegated) {
+    cue = cue.split(/[。！？；，,.!?;\n]/u)
+      .filter(s => !/别提|不提|不要|跳过|略过|不再|别再|忽略|别管|不管|不想|先不|别写/.test(s)).join('\n');
+  }
   let previous = '';
   for (const { segment, isWordLike } of wordSegmenter.segment(cue)) {
     // 分词器会把「密信」「玉玺」这类物名拆成单字；只拼相邻实字，不跨标点或虚词。
@@ -475,9 +479,10 @@ function rankByCue(fragments, words) {
 }
 
 /** 只用本轮具体事物匹配正文。人名、泛指承诺和明确要求略过的内容不触发旧事。 */
-function expiredLines(threads, byId, words, userMessage, time) {
+function expiredLines(threads, byId, userMessage, time) {
   const now = parseWorldDate(time);
-  if (!now || /别提|不提|不要|跳过|略过|不再|别再|忽略|别管|不管|不想|先不|别写/.test(userMessage)) return [];
+  const words = turnWords(userMessage, true);
+  if (!now || !words.length) return [];
   const lines = [];
   for (const thread of threads) {
     if (!isPastWorldDeadline(thread.deadline, now)) continue;
@@ -529,35 +534,37 @@ class StoryStateDraft {
 
   /** 旧前缀的完整渲染就是上限，包含首条事项引入的提示、字段标签与换行。 */
   fit(remaining, userMessage, renderText, expired, byId, time) {
-    const words = expired.length ? turnWords(userMessage) : null;
-    const { packed, ...previous } = this.fitCurrent(remaining, userMessage, renderText, words);
-    if (!packed.length || !words?.length) return previous;
-    const candidates = expiredLines(expired, byId, words, userMessage, time);
+    const { packed, ...previous } = this.fitCurrent(remaining, userMessage, renderText);
+    if (!packed.length || !expired.length) return previous;
+    const candidates = expiredLines(expired, byId, userMessage, time);
     if (!candidates.length) return previous;
 
-    // 只换掉本轮没问到的可选片段。按旧重排结果而非配置额度计费，留一 token 抵消拼接取整。
-    const matched = rankByCue(packed, words);
-    const priority = packed.filter(f => matched.has(f));
+    // 只用经历、穿着换旧事。短片段先试，避免大段经历挡住后面的短衣着；输出顺序不变。
+    const optional = packed.filter(f => f.key === 'backgroundText' || f.key === 'outfitText');
+    if (!optional.length) return previous;
+    optional.sort((a, b) => a.text.length - b.text.length);
+    const replaceable = new Set(optional);
+    const priority = packed.filter(f => !replaceable.has(f));
+    // 旧重排结果而非配置额度决定上限，留一 token 抵消拼接取整。
     const ceiling = countTokens(previous.text) - 1;
     for (const line of candidates.slice(0, MAX_TRIALS)) {
       const trial = [...priority, line];
       if (packFragments(trial, remaining).length !== trial.length) continue;
       this.fragments.push(line);
       if (countTokens(renderText(this.render(trial))) > ceiling) continue;
-      const optional = packed.filter(f => !matched.has(f));
       const result = this.refill(trial, optional, remaining, renderText, ceiling);
       return { text: result.text, baseline: previous.baseline ?? previous.text };
     }
     return previous;
   }
 
-  fitCurrent(remaining, userMessage, renderText, words) {
+  fitCurrent(remaining, userMessage, renderText) {
     const { fragments } = this;
     const prefix = packFragments(fragments, remaining);
     const original = renderText(this.render(prefix));
     const unchanged = { text: original, packed: prefix };
     if (!userMessage || !prefix.length || prefix.length === fragments.length) return unchanged;
-    const scores = rankByCue(fragments, words ?? turnWords(userMessage));
+    const scores = rankByCue(fragments, turnWords(userMessage));
     if (!fragments.slice(prefix.length).some((f) => scores.has(f))) return unchanged;
 
     const ranked = [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a));
