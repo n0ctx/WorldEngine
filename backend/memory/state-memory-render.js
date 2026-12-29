@@ -25,6 +25,7 @@ import {
   getLatestPresence,
   getCurrentThreadEvidenceStatus,
 } from '../db/queries/state-memory.js';
+import { rankByCue, turnWords } from './story-cues.js';
 import { getEntityStateValues } from '../db/queries/session-entity-state-values.js';
 import { getCharacterStateFieldsByWorldId } from '../db/queries/character-state-fields.js';
 import { getCharacterById } from '../db/queries/characters.js';
@@ -270,12 +271,25 @@ function buildCharacterHeader(entity, presenceIds) {
   const bits = [];
   if (aliases.length) bits.push(`别名：${aliases.join('、')}`);
   if (presenceIds.has(entity.entity_id)) bits.push('在场');
-  return bits.length ? `【${entity.name}】${bits.join('｜')}` : `【${entity.name}】`;
+  return `【${entity.name}】${bits.join('｜')}`;
 }
 
 // ============================
 // story_state：角色区块（带预算裁剪）
 // ============================
+
+/** 将角色认知逐条计费，普通动态状态仍作为一个整体。 */
+function splitBeliefFragments(dynamic, state, fragments) {
+  const status = Object.create(null);
+  for (const [key, value] of Object.entries(dynamic)) {
+    if (!key.startsWith('认知·')) status[key] = value;
+    else {
+      const text = `${key}：${value}`;
+      fragments.push({ bucket: 6, state, key: 'belief', text, cue: text });
+    }
+  }
+  return status;
+}
 
 /** 身份、颜值、说话方式固定保留；可选字段在实际渲染时才写入。 */
 function buildCharacterState(entity, ctx, fragments, profileOnly = false) {
@@ -306,7 +320,8 @@ function buildCharacterState(entity, ctx, fragments, profileOnly = false) {
   add('outfitText', pickActiveList(profile, active, 'outfit')?.join('、'));
   if (profileOnly) return state;
   add('affiliationText', buildAffiliationText(id, ctx.relations, ctx.nameOf));
-  add('statusText', buildStatusText(dynamic), 3);
+  const status = splitBeliefFragments(dynamic, state, fragments);
+  add('statusText', buildStatusText(status), 3);
   add('fieldsText', buildFieldsText(ctx.fieldValues[id] || {}, ctx.userFields), 3);
   return state;
 }
@@ -337,6 +352,7 @@ function finalizeCharacterBlock(state) {
   if (state.backgroundText) lines.push(`经历：${state.backgroundText}`);
   if (state.affiliationText) lines.push(state.affiliationText);
   if (state.statusText) lines.push(`现状：${state.statusText}`);
+  if (state.beliefs) lines.push(...state.beliefs);
   if (state.fieldsText) lines.push(`字段：${state.fieldsText}`);
 
   if (lines.length === 0) return '';
@@ -436,47 +452,7 @@ function packFragments(fragments, remaining, skipOversized = false) {
 }
 
 // 只匹配本轮具体词，不拿参与者名单、核验引文、上一轮正文或常用写作指令当线索。
-const GENERIC_WORDS = new Set((
-  '继续 续写 接着 然后 开始 现在 这里 那里 这个 那个 什么 怎么 为什么 自己 他们 她们 我们 你们 ' +
-  '已经 还是 不要 不能 需要 可以 应该 一下 一个 看到 看着 说话 动作 对话 描写 人物 角色 关系 ' +
-  '保持 节奏 情节 剧情 故事 发展 推进 细节 场景 心理 内心 视角 第一人称 第三人称 章节 下章 写下 一章 ' +
-  '写下去 一段 重复 前文 上文 对白 回答 反应 聚焦 选择 哪儿 哪里 没有 只是 依然 如何 转身 走进 伏笔 人称 写作 风格 语气 语言 叙事 展开 自然 内容 表现'
-).split(' '));
-
-// 长篇粘贴只取首尾线索，限制分词及反复试排的成本。
-const wordSegmenter = new Intl.Segmenter('zh', { granularity: 'word' });
-const CUE_WINDOW = 512;
 const MAX_TRIALS = 16;
-
-function turnWords(userMessage, omitNegated = false) {
-  const words = new Set();
-  let cue = userMessage.length > 2 * CUE_WINDOW
-    ? userMessage.slice(0, CUE_WINDOW) + '\n' + userMessage.slice(-CUE_WINDOW)
-    : userMessage;
-  if (omitNegated) {
-    cue = cue.split(/[。！？；，,.!?;\n]/u)
-      .filter(s => !/别提|不提|不要|跳过|略过|不再|别再|忽略|别管|不管|不想|先不|别写/.test(s)).join('\n');
-  }
-  let previous = '';
-  for (const { segment, isWordLike } of wordSegmenter.segment(cue)) {
-    // 分词器会把「密信」「玉玺」这类物名拆成单字；只拼相邻实字，不跨标点或虚词。
-    const single = /^\p{Script=Han}$/u.test(segment) && !/[我你他她它的了着是有在给让把说问要写请呢吗吧]/u.test(segment);
-    const word = single ? previous + segment : segment;
-    previous = single ? segment : '';
-    if (isWordLike && word.length >= 2 && !GENERIC_WORDS.has(word)) words.add(word);
-  }
-  return [...words];
-}
-
-function rankByCue(fragments, words) {
-  const scores = new Map();
-  for (const fragment of fragments) {
-    if (!fragment.cue) continue;
-    const hits = words.filter((word) => fragment.cue.includes(word));
-    if (hits.length) scores.set(fragment, hits.length);
-  }
-  return scores;
-}
 
 /** 只用本轮具体事物匹配正文。人名、泛指承诺和明确要求略过的内容不触发旧事。 */
 function expiredLines(threads, byId, userMessage, time) {
@@ -517,9 +493,12 @@ class StoryStateDraft {
     const output = new Map();
     const lines = [];
     let hint = STORY_STATE_HINT;
+    for (const state of characters.values()) state.beliefs = [];
     for (const fragment of fragments) {
       const { state, key, text, entityId, bucket } = fragment;
-      if (state) state[key] = included.has(fragment) ? text : '';
+      if (key === 'belief') {
+        if (included.has(fragment)) state.beliefs.push(text);
+      } else if (state) state[key] = included.has(fragment) ? text : '';
       else if (included.has(fragment)) {
         if (entityId) output.set(entityId, text);
         else lines.push(text);

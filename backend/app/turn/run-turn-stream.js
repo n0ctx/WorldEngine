@@ -28,6 +28,7 @@ export async function runTurnStream({
   userMsgId,
   diaryInjection,
   stateRolledBack = false,
+  regenerating = false,
 }) {
   const log = mode.log;
   const startedAt = Date.now();
@@ -116,6 +117,7 @@ export async function runTurnStream({
         sessionId,
         {
           mode: mode.id,
+          regenerating,
           createMessageFn: mode.session.createMessage,
           touchSessionFn: mode.session.touch,
           suggestionEnabled: mode.suggestionEnabled(),

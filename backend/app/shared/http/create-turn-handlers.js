@@ -220,6 +220,11 @@ function createContinueTurnHandler({ mode, resolveSession, logNs, log, streamIo 
   };
 }
 
+function taskForMode(sessionId, modeId) {
+  const task = getRecoverableSessionStreamTask(sessionId);
+  return task?.mode === modeId ? task : null;
+}
+
 function recoverOriginals(sessionId, modeId, task) {
   if (task && task.status !== 'failed') return null;
   const originals = getRegenerationOriginals(sessionId, modeId);
@@ -339,14 +344,14 @@ function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRe
     recoverStream: (req, res) => {
       if (guardStreamEndpoints && !resolveSession(req, res)) return;
       const { sessionId } = req.params;
-      const task = getRecoverableSessionStreamTask(sessionId);
+      const task = taskForMode(sessionId, mode.id);
       res.json({ task: recoverOriginals(sessionId, mode.id, task) ?? buildSessionStreamSnapshot(task) });
     },
 
     streamSnapshot: (req, res) => {
       if (guardStreamEndpoints && !resolveSession(req, res)) return;
       const { sessionId } = req.params;
-      const task = getRecoverableSessionStreamTask(sessionId);
+      const task = taskForMode(sessionId, mode.id);
       if (!task) return res.status(404).json({ error: 'stream task not found' });
       attachSessionStreamSse(sessionId, task.id, res);
       writeSessionStreamSse(res, { type: 'stream_snapshot', task: buildSessionStreamSnapshot(task) });

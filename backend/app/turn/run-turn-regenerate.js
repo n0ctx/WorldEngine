@@ -30,14 +30,13 @@ export async function runTurnRegenerate({
       mode.session.deleteMessagesAfter(afterMessageId);
     },
   });
-  let hasContent = false;
+
   return runTurnStream({
     mode,
     sessionId,
     emitSse(payload, opts) {
       emitSse(payload, opts);
-      if (payload.delta) hasContent = true;
-      if (hasContent || payload.assistant || !(payload.type === 'error' || payload.aborted || payload.done)) return;
+      if (payload.assistant || !(payload.type === 'error' || payload.aborted || payload.done)) return;
       const originals = getRegenerationOriginals(sessionId, mode.id);
       if (originals) emitSse({
         type: 'regeneration_originals', originals,
@@ -47,5 +46,6 @@ export async function runTurnRegenerate({
     attachSse,
     activeStreams,
     stateRolledBack,
+    regenerating: true,
   });
 }

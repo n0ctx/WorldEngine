@@ -249,6 +249,10 @@ export async function processStreamOutput(rawContent, aborted, worldId, sessionI
   content = resolved.content;
   const options = resolved.options;
 
+  // 还没有可展示的替代正文时不能触发原稿清理。
+  if (opts.regenerating && !stripThinkBlocksFromText(content).trim()) {
+    return { savedContent: '', options: [], savedAssistant: null };
+  }
   if (aborted && content) content += '\n\n[已中断]';
 
   let savedAssistant = null;

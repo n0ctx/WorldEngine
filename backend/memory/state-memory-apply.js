@@ -461,7 +461,7 @@ const handleBelief = withResolvedEntity((op, ctx, entity) => {
   }
   if (text.length > STATE_TEXT_FIELD_MAX || !text.startsWith(entity.name)
     || !/^(?:误以为|误信|以为|相信|得知|知道|发现|认定|怀疑|不知|并不知|不知道|尚不知)/u.test(text.slice(entity.name.length))
-    || !ctx.turnText.includes(text)) {
+    || !ctx.turnText.split(/[。！!\n]/u).some(sentence => sentence.trim() === text && !/[？?「」“”]/u.test(text))) {
     return { ok: false, reason: '缺少本轮中以该角色名字开头的认知原句' };
   }
   upsertDynamicState(ctx.sessionId, entity.entity_id, `认知·${topic}`, text, ctx.round);

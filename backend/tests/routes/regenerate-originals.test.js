@@ -15,10 +15,10 @@ function setup(mode) {
     ? { character_id: insertCharacter(db, world.id).id }
     : { world_id: world.id, mode });
   const user = insertMessage(db, session.id, { role: 'user', content: '提问', created_at: 1 });
-  const answer = insertMessage(db, session.id, { role: 'assistant', content: '  第一答\n', created_at: 1 });
+  const answer = insertMessage(db, session.id, { role: 'assistant', content: '<think>私密<think>内层</think></think>  第一答\n', created_at: 1 });
   db.prepare('UPDATE messages SET next_options = ? WHERE id = ?').run('["选项"]', answer.id);
   insertMessage(db, session.id, { role: 'user', content: '不备份用户输入', created_at: 2 });
-  insertMessage(db, session.id, { role: 'assistant', content: '第二答', created_at: 3 });
+  insertMessage(db, session.id, { role: 'assistant', content: '第二答<think>未结束', created_at: 3 });
   const base = mode === 'chat' ? `/api/sessions/${session.id}` : `/api/worlds/${world.id}/writing-sessions/${session.id}`;
   const post = (path) => ctx.request(`${base}/${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ afterMessageId: user.id }),
@@ -68,11 +68,46 @@ for (const mode of ['chat', 'writing']) {
     assert.equal(await recover(), null);
   });
 
+  test(`${mode}: 思考途中停止不覆盖原稿，有可见正文才保存中断片段`, async () => {
+    const { post, recover } = setup(mode);
+    for (const chunk of ['<think>未完成', '<think>完成</think>', '可见正文']) {
+      process.env.MOCK_LLM_STREAM_CHUNKS = JSON.stringify([chunk, '尾声']);
+      process.env.MOCK_LLM_STREAM_DELAYS = '[0,500]';
+      const response = await post('regenerate');
+      const reader = response.body.getReader();
+      let raw = '';
+      const decoder = new TextDecoder();
+      while (!raw.includes(chunk)) {
+        const { done, value } = await reader.read();
+        assert.ok(!done);
+        raw += decoder.decode(value, { stream: true });
+      }
+      await post('stop');
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        raw += decoder.decode(value, { stream: true });
+      }
+      if (chunk === '可见正文') assert.equal(await recover(), null);
+      else {
+        assert.deepEqual(originalEvent(raw)?.originals, originals);
+        assert.deepEqual((await recover()).originals, originals);
+      }
+    }
+  });
+
   test(`${mode}: 首字前停止可以取回原文，删除锚点后不可取回`, async () => {
-    const { post, recover, user } = setup(mode);
+    const { post, recover, user, session } = setup(mode);
     process.env.MOCK_LLM_STREAM_CHUNKS = '["不应出现"]';
     process.env.MOCK_LLM_STREAM_DELAYS = '[300]';
     const response = await post('regenerate');
+    if (mode === 'writing') {
+      const base = `/api/sessions/${session.id}`;
+      const stream = await ctx.request(`${base}/stream`);
+      await stream.body.cancel();
+      assert.equal(stream.status, 404);
+      assert.equal((await (await ctx.request(`${base}/recover-stream`)).json()).task, null);
+    }
     assert.equal((await post('regenerate')).status, 409);
     assert.equal((await (await post('stop')).json()).active, true);
     assert.deepEqual(originalEvent(await response.text())?.originals, originals);

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { stripThinkBlocksFromText } from '../../utils/turn-dialogue.js';
 import db from '../index.js';
 
 /**
@@ -170,7 +171,7 @@ export function saveRegenerationOriginals(sessionId, anchorId) {
     ORDER BY m.created_at, m.rowid
   `).all(anchorId, sessionId);
   if (!rows.length) return;
-  const originals = rows.map(({ content, next_options }) => ({ content, options: parseTrimmedStrings(next_options) ?? [] }));
+  const originals = rows.map(({ content, next_options }) => ({ content: stripThinkBlocksFromText(content), options: parseTrimmedStrings(next_options) ?? [] }));
   db.prepare('INSERT OR REPLACE INTO regeneration_originals (session_id, anchor_id, originals_json) VALUES (?, ?, ?)')
     .run(sessionId, anchorId, JSON.stringify(originals));
 }
