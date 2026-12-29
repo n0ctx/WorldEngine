@@ -21,7 +21,7 @@ export { createSnippet, updateSnippet, deleteSnippet, reorderSnippets };
 // 落入 <style id="we-custom-css">，避免旧请求晚返回时覆盖当前 mode 的样式。
 let _cssRefreshSeq = 0;
 
-export async function refreshCustomCss(mode) {
+export async function refreshCustomCss(mode, { throwOnError = false } = {}) {
   const seq = ++_cssRefreshSeq;
   try {
     const snippets = await listSnippets(mode ? { mode } : {});
@@ -37,7 +37,7 @@ export async function refreshCustomCss(mode) {
       document.head.appendChild(el);
     }
     el.textContent = css;
-  } catch {
-    // 静默失败，不影响主功能
+  } catch (error) {
+    if (throwOnError && seq === _cssRefreshSeq) throw error;
   }
 }

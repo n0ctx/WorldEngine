@@ -9,6 +9,12 @@ import SectionTitle from '../ui/SectionTitle';
 import ConfirmModal from '../ui/ConfirmModal';
 import { SETTINGS_MODE } from '../../core/constants/settings';
 
+function migrationSummary({ worlds, global_settings: settings }) {
+  const groups = [settings?.chat && '对话', settings?.writing && '写作'].filter(Boolean);
+  const scope = groups.length ? `已覆盖${groups.join('与')}全局设置` : '未覆盖全局设置';
+  return `迁移导入成功，${scope}，共创建 ${worlds?.length ?? 0} 个世界`;
+}
+
 function settingsFileMode(data) {
   if (data?.format !== 'worldengine-global-settings-v1') {
     throw new Error('请选择全局设置文件（.weglobal.json）');
@@ -44,7 +50,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
   async function finishImport(showMessage, text) {
     try {
       invalidateCache();
-      await Promise.all([refreshCustomCss(appMode), loadRules(appMode), onImportSuccess?.()]);
+      await Promise.all([refreshCustomCss(appMode, { throwOnError: true }), loadRules(appMode, { throwOnError: true }), onImportSuccess?.()]);
     } catch {
       text += '。页面未能更新，请刷新页面，无需重复导入。';
     }
@@ -126,8 +132,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
     try {
       const data = await readJsonFile(file);
       const result = await importMigration(data);
-      const worldCount = result.worlds?.length ?? 0;
-      await finishImport(setMigrationMessage, `迁移导入成功，已导入对话与写作全局设置，共创建 ${worldCount} 个世界`);
+      await finishImport(setMigrationMessage, migrationSummary(result));
     } catch (e) {
       setMigrationMessage({ type: 'err', text: `导入失败：${e.message}` });
     } finally {
@@ -181,7 +186,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
         <p className="we-settings-body-copy">
           迁移包包含对话与写作两套全局设置及全部世界卡，不含对话或写作的故事线历史，也不含 API Key。
           <br />
-          导入会覆盖两套全局设置，并为包中的每张世界卡新建一个世界。重复导入会创建重复的世界。
+          导入会覆盖包中对应模式的全局设置，并为包中的每张世界卡新建一个世界。重复导入会创建重复的世界。
         </p>
 
         <div className="we-settings-button-row">
@@ -217,7 +222,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
             title={pendingImport.kind === 'settings' ? `覆盖${modeLabel}全局设置？` : '导入迁移包？'}
             message={pendingImport.kind === 'settings'
               ? `将用「${pendingImport.file.name}」覆盖当前${modeLabel}模式的全局提示词、自定义 CSS 与正则规则，此操作无法撤销。`
-              : `将用「${pendingImport.file.name}」覆盖对话与写作两套全局设置，并新建其中的全部世界，此操作无法撤销。`}
+              : `将用「${pendingImport.file.name}」中的设置覆盖对应模式的全局设置，并新建其中的全部世界，此操作无法撤销。`}
             confirmText="确认导入"
             danger
             onConfirm={async () => {

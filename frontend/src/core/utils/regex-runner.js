@@ -17,7 +17,7 @@ let _loadSeq = 0;
  * 拉取指定 mode 的规则到缓存（打开设置页或规则变更后调用）
  * @param {'chat'|'writing'} [mode]
  */
-export async function loadRules(mode) {
+export async function loadRules(mode, { throwOnError = false } = {}) {
   const seq = ++_loadSeq;
   try {
     const rules = await listRegexRules(mode ? { mode } : {});
@@ -27,6 +27,7 @@ export async function loadRules(mode) {
     if (seq !== _loadSeq) return;
     console.warn('[regex-runner] 规则加载失败:', err.message);
     _cachedRules = [];
+    if (throwOnError) throw err;
   }
 }
 

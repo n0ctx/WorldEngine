@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { importGlobalSettings, importMigration } from '../../../src/core/api/import-export';
-import { refreshCustomCss } from '../../../src/core/api/custom-css-snippets';
+import { request } from '../../../src/core/api/request';
 import ImportExportPanel from '../../../src/components/settings/ImportExportPanel.jsx';
 
 vi.mock('../../../src/core/api/import-export', async (importOriginal) => ({
@@ -9,8 +9,7 @@ vi.mock('../../../src/core/api/import-export', async (importOriginal) => ({
   importGlobalSettings: vi.fn(async ({ mode = 'chat' }) => ({ mode })),
   importMigration: vi.fn(async () => ({ worlds: [{ id: 1 }] })),
 }));
-vi.mock('../../../src/core/api/custom-css-snippets', () => ({ refreshCustomCss: vi.fn() }));
-vi.mock('../../../src/core/utils/regex-runner', () => ({ invalidateCache: vi.fn(), loadRules: vi.fn(async () => {}) }));
+vi.mock('../../../src/core/api/request', () => ({ request: vi.fn(async () => []) }));
 
 const legacy = { format: 'worldengine-global-settings-v1', custom_css_snippets: [] };
 const writing = { ...legacy, mode: 'writing' };
@@ -22,7 +21,10 @@ function choose(container, data, extension = 'weglobal') {
 }
 
 describe('ImportExportPanel', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    request.mockResolvedValue([]);
+  });
 
   it('选好旧版设置文件后先确认，取消则不导入，确认才导入对话设置', async () => {
     const { container } = render(<ImportExportPanel settingsMode="chat" />);
@@ -86,13 +88,27 @@ describe('ImportExportPanel', () => {
     expect(importGlobalSettings).toHaveBeenCalledTimes(1);
   });
 
-  it('迁移后刷新失败仍显示已创建的世界数，避免重复导入', async () => {
-    refreshCustomCss.mockRejectedValueOnce(new Error('offline'));
+  it.each(['custom-css-snippets', 'regex-rules'])('迁移后刷新 %s 失败仍显示已创建的世界数，避免重复导入', async (resource) => {
+    request.mockImplementation(async (url) => {
+      if (url.includes(resource)) throw new Error('offline');
+      return [];
+    });
     const { container } = render(<ImportExportPanel settingsMode="chat" />);
     choose(container, { format: 'worldengine-migration-v1' }, 'wemigration');
     fireEvent.click(await screen.findByText('确认导入'));
     expect(await screen.findByText(/迁移导入成功.*创建 1 个世界.*刷新页面.*无需重复导入/)).toBeInTheDocument();
     expect(importMigration).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [{ chat: {} }, '对话全局设置'], [{ writing: {} }, '写作全局设置'],
+    [{ chat: {}, writing: {} }, '对话与写作全局设置'], [{}, '未覆盖全局设置'],
+  ])('按实际结果报告迁移范围 %j', async (global_settings, label) => {
+    importMigration.mockResolvedValueOnce({ global_settings, worlds: [] });
+    const { container } = render(<ImportExportPanel settingsMode="chat" />);
+    choose(container, { format: 'worldengine-migration-v1' }, 'wemigration');
+    fireEvent.click(await screen.findByText('确认导入'));
+    expect((await screen.findByText(/迁移导入成功/)).textContent).toContain(label);
   });
 
   it('服务器拒绝导入时显示原始错误，不刷新页面数据', async () => {
