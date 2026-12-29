@@ -1,5 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 import { createRouteTestContext } from '../helpers/http.js';
 import {
@@ -15,6 +16,43 @@ import {
 const ctx = createRouteTestContext('import-export-route-suite');
 
 after(() => ctx.close());
+
+test('回滚有文件未恢复时明确警告，继续清理其他文件且不泄漏路径', async (t) => {
+  const { db, configPath, uploadsDir } = ctx.sandbox;
+  const original = await (await ctx.request('/api/migration/export')).json();
+  const chat = original.global_settings.chat;
+  chat.config.global_system_prompt = '新提示';
+  const world = { format: 'worldengine-world-v1', world: { name: '待撤销', cover_base64: 'YWJj', cover_mime: 'image/png' } };
+  db.exec(`CREATE TABLE deferred_failure (ref TEXT REFERENCES worlds(id) DEFERRABLE INITIALLY DEFERRED);
+    CREATE TRIGGER fail_restore AFTER INSERT ON worlds BEGIN INSERT INTO deferred_failure VALUES ('missing'); END;`);
+  const previous = fs.readFileSync(configPath);
+  const rename = fs.renameSync;
+  const remove = fs.rmSync;
+  let writes = 0;
+  const removed = [];
+  t.after(() => {
+    db.exec('DROP TRIGGER fail_restore; DROP TABLE deferred_failure');
+    fs.writeFileSync(configPath, previous);
+    for (const file of removed) remove(file, { force: true });
+  });
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === configPath && ++writes === 2) throw new Error(configPath);
+    return rename(from, to);
+  });
+  t.mock.method(fs, 'rmSync', (file, opts) => {
+    if (file.startsWith(uploadsDir) && removed.push(file) === 1) throw new Error(file);
+    return remove(file, opts);
+  });
+  const res = await ctx.request('/api/migration/import', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...original, worlds: [world, world] }),
+  });
+  assert.equal(res.status, 500);
+  assert.equal(writes, 2);
+  assert.equal(removed.length, 2);
+  assert.equal(fs.existsSync(removed[1]), false);
+  assert.deepEqual(await res.json(), { error: '部分文件未恢复，请先检查配置和图片再重试。' });
+});
 
 test('角色导出与导入路由会过滤未知状态字段', async () => {
 

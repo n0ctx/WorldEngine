@@ -59,7 +59,11 @@ export function runImport(importRows) {
         failures.push(failure);
       }
     }
-    if (failures.length) throw new AggregateError([error, ...failures], `导入失败，部分文件未恢复：${error.message}`, { cause: error });
+    if (failures.length) {
+      const incomplete = new AggregateError([error, ...failures], `导入失败，部分文件未恢复：${error.message}`, { cause: error });
+      incomplete.code = 'IMPORT_ROLLBACK_INCOMPLETE';
+      throw incomplete;
+    }
     throw error;
   }
 }

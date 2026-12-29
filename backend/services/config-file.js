@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
+function fileVersion({ dev, ino, size, mtimeMs }) {
+  return [dev, ino, size, mtimeMs].join(':');
+}
+
 // 在同一目录暂存；rename 后不再执行可能抛错的操作，以便导入能确定是否需要恢复。
 function replaceConfigFile(configPath, contents) {
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
@@ -13,9 +17,9 @@ function replaceConfigFile(configPath, contents) {
     } finally {
       fs.closeSync(fd);
     }
-    const { mtimeMs } = fs.statSync(tmpPath);
+    const version = fileVersion(fs.statSync(tmpPath));
     fs.renameSync(tmpPath, configPath);
-    return mtimeMs;
+    return version;
   } catch (error) {
     fs.rmSync(tmpPath, { force: true });
     throw error;
@@ -23,14 +27,14 @@ function replaceConfigFile(configPath, contents) {
 }
 
 export function createConfigFile(configPath, defaults, normalizeLoadedConfig, mergeConfigPatch) {
-  // 解析、迁移后的配置，按文件修改时间失效：本进程写入时直接更新，文件被外部改动后下次读取重新解析
+  // 解析、迁移后的配置，按文件身份和时间失效：本进程写入时直接更新，文件被外部改动后下次读取重新解析
   let cached = null;
 
   function writeConfigFile(config) {
     const copy = structuredClone(config);
     const contents = JSON.stringify(config, null, 2);
-    const mtimeMs = replaceConfigFile(configPath, contents);
-    cached = { mtimeMs, config: copy };
+    const version = replaceConfigFile(configPath, contents);
+    cached = { version, config: copy };
     return contents;
   }
 
@@ -41,12 +45,12 @@ export function createConfigFile(configPath, defaults, normalizeLoadedConfig, me
     const stat = fs.statSync(configPath, { throwIfNoEntry: false });
     if (!stat) {
       writeConfigFile(defaults);
-    } else if (cached?.mtimeMs !== stat.mtimeMs) {
+    } else if (cached?.version !== fileVersion(stat)) {
       const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
       if (normalizeLoadedConfig(config)) {
         writeConfigFile(config);
       } else {
-        cached = { mtimeMs: stat.mtimeMs, config };
+        cached = { version: fileVersion(stat), config };
       }
     }
     return structuredClone(cached.config);

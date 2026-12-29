@@ -10,6 +10,10 @@ const log = createLogger('import');
  * 其余记 error 日志（`${tag} FAIL`）并回 500。
  */
 function sendFailure(req, res, err, { notFound = [], isBadRequest = () => false, tag, meta = {}, failMessage }) {
+  if (err.code === 'IMPORT_ROLLBACK_INCOMPLETE') {
+    log.error(`${tag} ROLLBACK FAILED  ${formatMeta({ ...meta, errors: err.errors.map((e) => e.message) })}`);
+    return res.status(500).json({ error: '部分文件未恢复，请先检查配置和图片再重试。' });
+  }
   if (notFound.includes(err.message)) {
     log.warn(`import.not_found ${formatMeta({ method: req.method, path: req.path, reason: err.message })}`);
     return res.status(404).json({ error: err.message });

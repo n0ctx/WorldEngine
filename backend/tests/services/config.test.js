@@ -10,6 +10,20 @@ const { getConfig, updateConfig } = await freshImport('backend/services/config.j
 
 after(() => sandbox.cleanup());
 
+test('同一修改时间替换配置后，更新其他项不覆盖外部修改', () => {
+  const file = sandbox.configPath;
+  const stamp = new Date('2025-01-01T00:00:00Z');
+  updateConfig({ global_system_prompt: 'old' });
+  fs.utimesSync(file, stamp, stamp);
+  const current = getConfig();
+  const next = file + '.next';
+  fs.writeFileSync(next, JSON.stringify({ ...current, global_system_prompt: 'new' }, null, 2));
+  fs.utimesSync(next, stamp, stamp);
+  fs.renameSync(next, file);
+  updateConfig({ short_term_token_budget: 9000 });
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).global_system_prompt, 'new');
+});
+
 test('缺少配置文件时写入默认值并返回独立对象', () => {
   fs.rmSync(sandbox.configPath, { force: true });
 
