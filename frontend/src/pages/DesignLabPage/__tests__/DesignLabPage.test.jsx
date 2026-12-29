@@ -40,7 +40,7 @@ describe('DesignLabPage', () => {
     try {
       window.history.replaceState(null, '', '/dev/design#reading');
       render(<MemoryRouter><DesignLabPage /></MemoryRouter>);
-      fireEvent.click(await screen.findByRole('button', { name: /继续阅读/ }));
+      fireEvent.click(await screen.findByRole('button', { name: /走进档案室/ }));
       fireEvent.change(screen.getByLabelText('下一步行动'), { target: { value: '我看向窗外。' } });
       fireEvent.click(screen.getByRole('button', { name: 'Neon Noir' }));
       expect(screen.getByLabelText('下一步行动')).toHaveValue('我看向窗外。');

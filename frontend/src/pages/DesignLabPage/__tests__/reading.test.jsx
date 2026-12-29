@@ -8,7 +8,7 @@ it('keeps local edits while switching scenes and comparing production components
   const click = name => fireEvent.click(screen.getByRole('button', { name }));
   click('对照现状');
   expect(container.querySelector('.we-worlds-grid')).toBeInTheDocument();
-  click(/继续阅读/);
+  click(/走进档案室/);
   expect(container.querySelectorAll('.we-message-row')).toHaveLength(3);
   click(/我走到她身旁/);
   fireEvent.change(screen.getByLabelText('修改段落'), { target: { value: '我打开了柜门。' } });
@@ -17,6 +17,12 @@ it('keeps local edits while switching scenes and comparing production components
   click('完成');
   fireEvent.change(screen.getByLabelText('下一步行动'), { target: { value: '我取出信封。' } });
   click('写入');
+  fireEvent.click(screen.getByText('拉开身后的柜门'));
+  click('拿起船票，准备询问艾琳');
+  click('沉浸预览');
+  expect(screen.getByLabelText('下一步行动')).toHaveValue('我把船票递给艾琳，等她开口。');
+  click('返回实验室');
+  click('对照现状');
   click('人物');
   expect(container.querySelector('.we-edit-form-stack')).toBeInTheDocument();
   const field = container.querySelector('#story');

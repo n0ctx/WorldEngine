@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Compare from './Compare.jsx';
 import WorldsGrid from '../../WorldsPage/WorldsGrid.jsx';
 import MessageItem from '../../../components/chat/MessageItem.jsx';
@@ -24,23 +24,15 @@ const turns = [
 ];
 
 function Shelf({ open }) {
-  const [selected, select] = useState(0);
-  const world = worlds[selected];
-  return <>
-    <div className="we-sketch-frontispiece">
-      <div>
-        <small>{selected === 0 ? '上次读到' : '选中的世界'}</small>
-        <h2>{world.name}</h2>
-        <p>{world.description}</p>
-        {selected === 0 && <button onClick={() => open('试读')}>继续阅读 →</button>}
-      </div>
-      {selected === 0 && <Harbor />}
-    </div>
-    <h3>我的世界</h3>
-    {worlds.map((item, index) => <button key={item.id} className="we-sketch-spine" aria-pressed={index === selected} onClick={() => select(index)}>
-      <strong>{item.name}</strong><span>{item.description}</span><small>{item.time}</small>
-    </button>)}
-  </>;
+  return <div className="we-sketch-arrival">
+    <small>十一月十七日 · 退潮前</small>
+    <h2>雾港来信</h2>
+    <p>对岸的灯塔又亮了。<br />约好见面的人，正在港务局二楼等你。</p>
+    <button onClick={() => open('试读')}>走进档案室 →</button>
+    <details><summary>其他世界</summary>
+      {worlds.slice(1).map(world => <p key={world.id}>{world.name} · {world.description}</p>)}
+    </details>
+  </div>;
 }
 
 function Manuscript({ open }) {
@@ -48,8 +40,8 @@ function Manuscript({ open }) {
   const [draft, setDraft] = useState('');
   const [editing, edit] = useState(null);
   return <article className="we-sketch-prose">
-    <header><button onClick={() => open('书架')}>← 雾港来信</button><button onClick={() => open('人物')}>人物设定 ↗</button></header>
-    <small>第十二章</small><h2>潮水退去之后</h2>
+    <header><button onClick={() => open('书架')}>← 回到码头</button><button onClick={() => open('人物')}>翻看人事簿 ↗</button></header>
+    <small>港务局二楼 · 档案室</small>
     {lines.map((line, i) => editing === i
       ? <form key={i} onSubmit={(event) => {
           event.preventDefault();
@@ -62,6 +54,11 @@ function Manuscript({ open }) {
       : <button key={i} className="we-sketch-passage" data-player={i === 1 || i > 2} disabled={editing !== null} onClick={() => edit(i)} title="点击修改段落">
           {line}<span aria-hidden="true">编辑</span>
         </button>)}
+    <details className="we-sketch-clue">
+      <summary>拉开身后的柜门</summary>
+      <p>一只金属发条鸟歪倒在柜子里。它的喙又敲了一下玻璃。翅膀下压着半张渡船票，背面是艾琳的字迹。</p>
+      <button onClick={() => setDraft(text => text + '我把船票递给艾琳，等她开口。')}>拿起船票，准备询问艾琳</button>
+    </details>
     <form className="we-sketch-entry" onSubmit={(event) => {
       event.preventDefault();
       if (draft.trim()) { setLines([...lines, draft.trim()]); setDraft(''); }
@@ -77,7 +74,7 @@ function People() {
   const [drafts, update] = useState(cast);
   const person = drafts[who];
   return <div className="we-sketch-people">
-    <nav aria-label="雾港人物"><small>雾港来信 / 人物</small>
+    <nav aria-label="雾港人物"><small>港务局 · 人事簿</small>
       {cast.map(({ name }, i) => <button key={name} aria-pressed={who === i} onClick={() => select(i)}>{name}</button>)}
     </nav>
     <section><h2>{person.name}</h2><p>{person.description}</p>
@@ -101,18 +98,31 @@ function Current({ page }) {
 export default function ReadingTab() {
   const [page, open] = useState('书架');
   const [compare, toggle] = useState(false);
-  return <div className="we-sketch-review" data-compare={compare}>
+  const [immersive, immerse] = useState(() => window.location.hash === '#harbor');
+  const modal = useRef(null);
+  useEffect(() => {
+    const element = modal.current;
+    if (immersive && element.showModal) element.showModal();
+    else element.open = true;
+    return () => {
+      if (element.close) element.close();
+      else element.open = false;
+    };
+  }, [immersive]);
+  return <dialog ref={modal} className="we-sketch-review" data-compare={compare} data-immersive={immersive} onCancel={() => immerse(false)} aria-label="雾港体验样稿">
     <div className="we-design-lab__chips">
-      {['书架', '试读', '人物'].map(key => <button className="we-design-lab__chip" key={key} aria-pressed={key === page} onClick={() => open(key)}>{key}</button>)}
-      <button className="we-design-lab__chip" aria-pressed={compare} onClick={() => toggle(!compare)}>对照现状</button>
+      <button className="we-design-lab__chip" onClick={() => { toggle(false); immerse(!immersive); }}>{immersive ? '返回实验室' : '沉浸预览'}</button>
+      {!immersive && ['书架', '试读', '人物'].map(key => <button className="we-design-lab__chip" key={key} aria-pressed={key === page} onClick={() => open(key)}>{key}</button>)}
+      {!immersive && <button className="we-design-lab__chip" aria-pressed={compare} onClick={() => toggle(!compare)}>对照现状</button>}
     </div>
-    <p className="we-design-lab__hint">示例内容，修改仅在本次预览有效。试读时可点正文改写，不会请求模型。</p>
+    <p className="we-design-lab__hint">雾港体验样稿 · 点击正文可改写，离开预览后不保存。</p>
     <Compare name={page} now={compare ? <Current page={page} /> : null} sketch={
-      <div className="we-sketch-edition">
+      <div className="we-sketch-edition" data-scene={page}>
+        <Harbor inside={page !== '书架'} />
         <div hidden={page !== '书架'}><Shelf open={open} /></div>
         <div hidden={page !== '试读'}><Manuscript open={open} /></div>
-        <div hidden={page !== '人物'}><People /></div>
+        <div hidden={page !== '人物'}><button className="we-sketch-back" onClick={() => open('试读')}>合上人事簿 ↗</button><People /></div>
       </div>
     } />
-  </div>;
+  </dialog>;
 }
