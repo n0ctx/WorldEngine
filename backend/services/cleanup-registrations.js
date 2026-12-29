@@ -1,35 +1,23 @@
-/**
- * cleanup-registrations.js — 所有副作用资源删除钩子的集中注册
- *
- * server.js 启动时 import 此文件（副作用 import），触发一次注册。
- * 之后每次 runOnDelete(entity, id) 都会执行已注册的钩子。
- *
- * 新增副作用资源（文件 / 向量 / 外部存储）时，只需在此文件注册新钩子，
- * 不改动 deleteWorld / deleteCharacter / deleteSession 等核心 delete 逻辑。
- */
-
+// server.js 启动时注册删除钩子。世界的文件清单需在级联删除前读取，删除成功后才执行。
+import fs from 'node:fs';
+import path from 'node:path';
 import { registerOnDelete } from '../utils/cleanup-hooks.js';
+import { createLogger } from '../utils/logger.js';
+import { DATA_ROOT, UPLOADS_DIR } from '../utils/data-dir.js';
 import { unlinkUploadFile, unlinkUploadFiles } from '../utils/file-cleanup.js';
 import { deleteDiaryDir } from '../memory/diary-generator.js';
-
 import {
   getAttachmentsByMessageId,
   getAttachmentsBySessionId,
   getAttachmentsByCharacterId,
-  getAttachmentsByWorldId,
+  listAttachmentReferences,
 } from '../db/queries/messages.js';
-
 import {
   getCharacterById,
-  getAvatarPathsByWorldId,
   getSessionIdsByCharacterId,
   getSessionIdsByWorldId,
 } from '../db/queries/characters.js';
-
-import { getPersonaAvatarPathByWorldId } from '../db/queries/personas.js';
-
-// ── 消息附件文件 ──────────────────────────────────────────────────
-// 模块：chat / messages — 管理 data/uploads/attachments/ 下的文件
+import { listWorldImageReferences } from '../db/queries/worlds.js';
 
 registerOnDelete('message', async (mid) => {
   await unlinkUploadFiles(getAttachmentsByMessageId(mid));
@@ -43,47 +31,81 @@ registerOnDelete('character', async (cid) => {
   await unlinkUploadFiles(getAttachmentsByCharacterId(cid));
 });
 
-registerOnDelete('world', async (wid) => {
-  await unlinkUploadFiles(getAttachmentsByWorldId(wid));
-});
-
-// ── 角色头像文件 ──────────────────────────────────────────────────
-// 模块：characters — 管理 data/uploads/avatars/{characterId}.ext
-
 registerOnDelete('character', async (cid) => {
   const ch = getCharacterById(cid);
   await unlinkUploadFile(ch?.avatar_path);
 });
 
-registerOnDelete('world', async (wid) => {
-  for (const avatarPath of getAvatarPathsByWorldId(wid)) {
-    await unlinkUploadFile(avatarPath);
-  }
+registerOnDelete('session', async (sid) => {
+  deleteDiaryDir(sid);
+});
+registerOnDelete('character', async (cid) => {
+  for (const sid of getSessionIdsByCharacterId(cid)) deleteDiaryDir(sid);
 });
 
-// ── 玩家头像文件 ──────────────────────────────────────────────────
-// 模块：personas — 管理 data/uploads/avatars/persona-{personaId}.ext
+const log = createLogger('cleanup');
+const SAFE_ID = /^[\w-]+$/;
 
-registerOnDelete('world', async (wid) => {
-  await unlinkUploadFile(getPersonaAvatarPathByWorldId(wid));
-});
-
-
-/** 按会话存放的资源：删会话时清一次；删角色 / 世界时对其下每个会话各清一次 */
-function registerSessionScopedCleanup(cleanup) {
-  registerOnDelete('session', async (sid) => {
-    cleanup(sid);
-  });
-  registerOnDelete('character', async (cid) => {
-    for (const sid of getSessionIdsByCharacterId(cid)) cleanup(sid);
-  });
-  registerOnDelete('world', async (wid) => {
-    for (const sid of getSessionIdsByWorldId(wid)) cleanup(sid);
-  });
+// 导入图片以 id 命名；上传的封面和玩家头像另有前缀。不能仅凭路径在 uploads 下就认领文件。
+function ownsImage({ file, id, prefix }) {
+  if (!SAFE_ID.test(id) || typeof file !== 'string') return false;
+  const ext = path.extname(file);
+  if (!/^\.[\w+-]+$/.test(ext)) return false;
+  return file === `avatars/${id}${ext}` || file === `avatars/${prefix}${id}${ext}`;
 }
 
-// ── 日记文件目录 ─────────────────────────────────────────────────
-// 模块：diary-generator — 管理 data/daily/{sessionId}/ 目录
-// daily_entries 表由 ON DELETE CASCADE 自动清理；磁盘文件需手动删除
+function ownsAttachment({ file, id }) {
+  const base = `attachments/${id}_`;
+  return SAFE_ID.test(id) && file.startsWith(base) && /^\d+\.\w+$/.test(file.slice(base.length));
+}
 
-registerSessionScopedCleanup(deleteDiaryDir);
+function fileKey(file) {
+  return path.resolve(UPLOADS_DIR, file.replaceAll('\\', '/')).toLowerCase();
+}
+
+// lstat 不跟随符号链接。数据库已删除，无法核实归属就跳过该项，继续清理其它文件。
+function fileInfo(target) {
+  try {
+    return fs.lstatSync(target, { throwIfNoEntry: false });
+  } catch (error) {
+    log.warn(`world.cleanup.stat  ${error.code}`);
+    return undefined;
+  }
+}
+
+function isRealDirectory(dir) {
+  return fileInfo(dir)?.isDirectory();
+}
+
+function isRegularUpload(file) {
+  const absolute = path.join(UPLOADS_DIR, file);
+  return isRealDirectory(path.dirname(absolute)) && fileInfo(absolute)?.isFile();
+}
+
+export function prepareWorldCleanup(worldId) {
+  const sessions = new Set(getSessionIdsByWorldId(worldId));
+  const owned = new Set();
+  const shared = new Set();
+  for (const image of listWorldImageReferences()) {
+    if (image.world_id !== worldId) {
+      if (typeof image.file === 'string') shared.add(fileKey(image.file));
+    } else if (ownsImage(image)) owned.add(image.file);
+  }
+  for (const attachment of listAttachmentReferences()) {
+    if (!sessions.has(attachment.sessionId)) shared.add(fileKey(attachment.file));
+    else if (ownsAttachment(attachment)) owned.add(attachment.file);
+  }
+
+  return async () => {
+    const daily = path.join(DATA_ROOT, 'daily');
+    if (isRealDirectory(daily)) {
+      for (const id of sessions) {
+        if (SAFE_ID.test(id) && isRealDirectory(path.join(daily, id))) deleteDiaryDir(id);
+      }
+    }
+    if (!isRealDirectory(UPLOADS_DIR)) return;
+    for (const file of owned) {
+      if (!shared.has(fileKey(file)) && isRegularUpload(file)) await unlinkUploadFile(file);
+    }
+  };
+}

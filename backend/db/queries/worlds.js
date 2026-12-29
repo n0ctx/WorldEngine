@@ -62,6 +62,17 @@ export function setWorldProfileDefaults(id, profileDefaultsJson) {
   db.prepare('UPDATE worlds SET profile_defaults_json = ?, updated_at = ? WHERE id = ?').run(profileDefaultsJson, Date.now(), id);
 }
 
+/** 删除世界前核对图片归属和跨世界复用；仅取文件引用。 */
+export function listWorldImageReferences() {
+  return db.prepare(`
+    SELECT id AS world_id, id, cover_path AS file, 'world_' AS prefix FROM worlds WHERE cover_path IS NOT NULL
+    UNION ALL
+    SELECT world_id, id, avatar_path, 'persona-' FROM personas WHERE avatar_path IS NOT NULL
+    UNION ALL
+    SELECT world_id, id, avatar_path, '' FROM characters WHERE avatar_path IS NOT NULL
+  `).iterate();
+}
+
 /**
  * 硬删除世界（SQLite 外键级联自动处理子数据）
  */

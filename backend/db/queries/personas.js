@@ -149,11 +149,3 @@ export function upsertPersona(worldId, data = {}) {
 export function reorderPersonas(items) {
   reorderRows('personas', items);
 }
-
-/**
- * 获取某世界 persona 的头像路径，不存在或无头像返回 null
- */
-export function getPersonaAvatarPathByWorldId(worldId) {
-  const persona = getPersonaByWorldId(worldId);
-  return persona?.avatar_path ?? null;
-}

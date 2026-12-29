@@ -248,6 +248,16 @@ export function getAttachmentsByCharacterId(characterId) {
   return rows.flatMap((r) => parseAttachments(r.attachments));
 }
 
+/** 删除世界前核对附件归属和其它会话的引用，不加载消息正文。 */
+export function* listAttachmentReferences() {
+  const rows = db.prepare('SELECT id, session_id, attachments FROM messages WHERE attachments IS NOT NULL').iterate();
+  for (const row of rows) {
+    for (const file of parseAttachments(row.attachments)) {
+      yield { id: row.id, sessionId: row.session_id, file };
+    }
+  }
+}
+
 /**
  * 获取某世界下所有消息的附件路径列表（JOIN sessions + characters）
  * @param {string} worldId

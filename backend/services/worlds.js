@@ -6,6 +6,7 @@ import {
   deleteWorld as dbDeleteWorld,
   reorderWorlds as dbReorderWorlds,
 } from '../db/queries/worlds.js';
+import { prepareWorldCleanup } from './cleanup-registrations.js';
 import { runOnDelete } from '../utils/cleanup-hooks.js';
 import {
   getWorldStateFieldsByWorldId,
@@ -78,8 +79,12 @@ export function reorderWorlds(items) {
 
 export async function deleteWorld(id) {
   const existing = dbGetWorldById(id);
-  await runOnDelete('world', id);
+  const cleanup = existing && prepareWorldCleanup(id);
   const result = dbDeleteWorld(id);
+  if (result.changes) {
+    await cleanup();
+    await runOnDelete('world', id);
+  }
   log.info(`world.delete  ${formatMeta({ worldId: id, name: existing?.name })}`);
   return result;
 }

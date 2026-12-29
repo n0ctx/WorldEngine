@@ -99,17 +99,6 @@ export function deleteCharacter(id) {
 // ─── 副作用清理辅助查询（只读） ──────────────────────────────────
 
 /**
- * 获取某世界下所有角色的头像路径（过滤 NULL）
- * @param {string} worldId
- * @returns {string[]}
- */
-export function getAvatarPathsByWorldId(worldId) {
-  return db.prepare(
-    'SELECT avatar_path FROM characters WHERE world_id = ? AND avatar_path IS NOT NULL',
-  ).all(worldId).map((r) => r.avatar_path);
-}
-
-/**
  * 获取某角色下所有会话 id
  * @param {string} characterId
  * @returns {string[]}
@@ -121,16 +110,16 @@ export function getSessionIdsByCharacterId(characterId) {
 }
 
 /**
- * 获取某世界下所有会话 id（JOIN characters）
+ * 按两条外键级联路径获取世界的聊天和写作会话 id
  * @param {string} worldId
  * @returns {string[]}
  */
 export function getSessionIdsByWorldId(worldId) {
   return db.prepare(`
     SELECT s.id FROM sessions s
-    JOIN characters c ON s.character_id = c.id
-    WHERE c.world_id = ?
-  `).all(worldId).map((r) => r.id);
+    LEFT JOIN characters c ON s.character_id = c.id
+    WHERE c.world_id = ? OR s.world_id = ?
+  `).all(worldId, worldId).map((r) => r.id);
 }
 
 /**
