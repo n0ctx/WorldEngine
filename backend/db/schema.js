@@ -100,6 +100,22 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at     INTEGER NOT NULL
 );
 
+-- 仅保存重生成前的 AI 正文和选项，不进入消息历史。新消息落库或原问题改变时原子失效。
+CREATE TABLE IF NOT EXISTS regeneration_originals (
+  session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  anchor_id TEXT NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+  originals_json TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS clear_originals_on_message AFTER INSERT ON messages
+BEGIN
+  DELETE FROM regeneration_originals WHERE session_id = NEW.session_id;
+END;
+CREATE TRIGGER IF NOT EXISTS clear_originals_on_edit AFTER UPDATE OF content ON messages
+WHEN OLD.content <> NEW.content
+BEGIN
+  DELETE FROM regeneration_originals WHERE session_id = NEW.session_id AND anchor_id = NEW.id;
+END;
+
 CREATE TABLE IF NOT EXISTS world_state_fields (
   id                 TEXT PRIMARY KEY,
   world_id           TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,

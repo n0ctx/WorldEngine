@@ -2,7 +2,7 @@ import * as llm from '../../../llm/index.js';
 import { activeStreams, saveAttachments } from '../../../services/chat.js';
 import { getOrCreatePersona } from '../../../services/personas.js';
 import { updateMessageContent } from '../../../db/queries/messages.js';
-import { getMessageById } from '../../../services/sessions.js';
+import { getMessageById, getRegenerationOriginals } from '../../../services/sessions.js';
 import { generateTitle } from '../../../memory/summarizer.js';
 import { waitForQueueIdle } from '../../../utils/async-queue.js';
 import { runPostGenTasks } from '../../../utils/post-gen-runner.js';
@@ -77,7 +77,7 @@ export function createTurnHandlers({ mode, resolveSession, emitSse, logNs, guard
         return res.status(status).json({ error });
       }
 
-      const personaName = getOrCreatePersona(worldId)?.name || '用户';
+      const personaName = getOrCreatePersona(worldId, session)?.name || '用户';
 
       try {
         const { messages, overrides, turnContext } = await buildTurnContext(
@@ -220,6 +220,13 @@ function createContinueTurnHandler({ mode, resolveSession, logNs, log, streamIo 
   };
 }
 
+function recoverOriginals(sessionId, modeId, task) {
+  if (task && task.status !== 'failed') return null;
+  const originals = getRegenerationOriginals(sessionId, modeId);
+  if (!originals) return null;
+  return { sessionId, status: 'failed', originals, error: task?.error || '上次重新生成未完成' };
+}
+
 /** SSE 生成、续写及断线恢复端点共享的 handler。 */
 function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRequest, guardStreamEndpoints }) {
   const streamIo = (sessionId, res) => ({
@@ -331,8 +338,9 @@ function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRe
 
     recoverStream: (req, res) => {
       if (guardStreamEndpoints && !resolveSession(req, res)) return;
-      const task = getRecoverableSessionStreamTask(req.params.sessionId);
-      res.json({ task: task ? buildSessionStreamSnapshot(task) : null });
+      const { sessionId } = req.params;
+      const task = getRecoverableSessionStreamTask(sessionId);
+      res.json({ task: recoverOriginals(sessionId, mode.id, task) ?? buildSessionStreamSnapshot(task) });
     },
 
     streamSnapshot: (req, res) => {

@@ -153,6 +153,36 @@ export function updateMessageTokenUsage(id, usage) {
     .run(JSON.stringify(usage), id);
 }
 
+export function getRegenerationTail(sessionId, anchorId) {
+  return db.prepare(`
+    SELECT id FROM messages WHERE session_id = ? AND EXISTS (
+      SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND role = 'user'
+    ) ORDER BY created_at DESC, rowid DESC LIMIT 1
+  `).get(sessionId, anchorId, sessionId)?.id;
+}
+
+// 在截断事务内调用。重试时原回复已不在 messages 中，不能用空数组覆盖上一次备份。
+export function saveRegenerationOriginals(sessionId, anchorId) {
+  const rows = db.prepare(`
+    SELECT m.content, m.next_options FROM messages m JOIN messages a ON a.session_id = m.session_id
+    WHERE a.id = ? AND a.session_id = ? AND a.role = 'user' AND m.role = 'assistant'
+      AND (m.created_at, m.rowid) > (a.created_at, a.rowid)
+    ORDER BY m.created_at, m.rowid
+  `).all(anchorId, sessionId);
+  if (!rows.length) return;
+  const originals = rows.map(({ content, next_options }) => ({ content, options: parseTrimmedStrings(next_options) ?? [] }));
+  db.prepare('INSERT OR REPLACE INTO regeneration_originals (session_id, anchor_id, originals_json) VALUES (?, ?, ?)')
+    .run(sessionId, anchorId, JSON.stringify(originals));
+}
+
+export function getRegenerationOriginals(sessionId, mode) {
+  const row = db.prepare(`
+    SELECT r.originals_json FROM regeneration_originals r JOIN sessions s ON s.id = r.session_id
+    WHERE r.session_id = ? AND s.mode = ?
+  `).get(sessionId, mode);
+  return row ? JSON.parse(row.originals_json) : null;
+}
+
 /**
  * 删除指定消息之后的所有消息（不含该消息本身），基于 created_at 排序
  */

@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { IconRotateCcw } from '../../../components/ui/icons.jsx';
 import Button from '../../../components/ui/Button.jsx';
 import CharacterSeal from '../../../components/chat/CharacterSeal.jsx';
+import RegenerationOriginals from '../../../components/chat/RegenerationOriginals.jsx';
 import GenerationErrorText from '../../../components/chat/GenerationErrorText.jsx';
 
 export default function ChatErrorBubble({ character, errorBubble, generating, onRetry, motionPrefs }) {
@@ -22,6 +23,7 @@ export default function ChatErrorBubble({ character, errorBubble, generating, on
               <CharacterSeal character={character} size={24} />
               <div className="flex flex-col gap-1 max-w-[75%]">
                 <span className="we-type-caption text-[var(--we-color-text-faint)]">{character?.name}</span>
+                <RegenerationOriginals originals={errorBubble.originals} />
                 {errorBubble.partialContent && (
                   <div className="px-4 py-3 rounded-[var(--we-radius-lg)] rounded-tl-[var(--we-radius-xs)] bg-[var(--we-color-bg-surface)] border border-[var(--we-color-border-default)] text-[var(--we-color-text-secondary)] we-type-body whitespace-pre-wrap">
                     {errorBubble.partialContent}

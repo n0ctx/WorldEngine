@@ -179,6 +179,10 @@ export function createSessionStreamCallbacks({
     onSuggestionFallbackSucceeded: () => handleSuggestionFallback(isLive, mode, 'succeeded'),
     onSuggestionFallbackFailed: () => handleSuggestionFallback(isLive, mode, 'failed'),
     onAborted: (assistant) => handleAborted(isLive, isContinuation, text, options, messages, memory, assistant),
+    onEvent: (event) => {
+      if (event.type !== 'regeneration_originals' || !isLive() || !isSameSession()) return;
+      setErrorBubble({ errorMsg: event.error, originals: event.originals });
+    },
     onError: (err) => handleError(isLive, isContinuation, text, setErrorBubble, setGenerating, stopRef, mode, err),
     onTitleUpdated: (title) => handleTitleUpdated(callbackSessionId, isSameSession, session.sessionListBridge, session.setCurrentSession, title),
     onStateQueued: () => {

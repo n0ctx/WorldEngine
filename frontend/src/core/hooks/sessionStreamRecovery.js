@@ -38,6 +38,12 @@ function showStreamRecoveryToast(task, mode, recoveryToastKeyRef) {
 }
 
 export function applyStreamRecoverySnapshot(task, state) {
+  // 原文是可复制的备份，不是当前历史，也不能把旧选项当作新一轮的建议。
+  if (task.originals) {
+    state.setErrorBubble({ errorMsg: task.error, originals: task.originals });
+    state.setGenerating(false);
+    return;
+  }
   const interrupted = task.status === 'failed' && task.error === RESTART_INTERRUPTED_ERROR;
   const nextMessages = interrupted ? materializeInterruptedMessages(task) : (task.messages ?? []);
   state.messageListRef.current?.updateMessages?.(() => nextMessages);
@@ -72,9 +78,12 @@ export function applyStreamRecoverySnapshot(task, state) {
 export async function recoverSessionStream(targetSessionId, state) {
   if (!targetSessionId) return;
   try {
+    const requestedRun = state.streamRunIdRef.current;
     const task = await state.api.recoverStream(targetSessionId);
+    if (state.streamRunIdRef.current !== requestedRun || (task?.sessionId && task.sessionId !== targetSessionId)) return;
     if (!task || state.sessionIdRef.current !== targetSessionId) return;
     state.applySnapshot(task);
+    if (task.originals) return;
     showStreamRecoveryToast(task, state.mode, state.recoveryToastKeyRef);
     if (task.status === 'failed' && task.error === RESTART_INTERRUPTED_ERROR) return;
     state.recoveryStopRef.current?.();

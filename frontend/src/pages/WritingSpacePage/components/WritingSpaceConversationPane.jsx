@@ -7,6 +7,7 @@ import Pager from '../../../components/chat/Pager.jsx';
 import ProviderSafetyBanner from '../../../components/ui/ProviderSafetyBanner.jsx';
 import { IconRotateCcw } from '../../../components/ui/icons.jsx';
 import Button from '../../../components/ui/Button.jsx';
+import RegenerationOriginals from '../../../components/chat/RegenerationOriginals.jsx';
 import GenerationErrorText from '../../../components/chat/GenerationErrorText.jsx';
 import { useTurnChanges } from '../../../core/hooks/useTurnChanges.js';
 
@@ -85,6 +86,7 @@ export default function WritingSpaceConversationPane({ worldId, world, config, p
         {/* 错误气泡:生成失败时保留可见,显示部分内容并提供重试入口 */}
         {error && !generating && (
           <div className="we-writing-error-bar">
+            <RegenerationOriginals originals={error.originals} />
             {error.partialContent && (
               <div className="we-writing-error-partial">{error.partialContent}</div>
             )}
