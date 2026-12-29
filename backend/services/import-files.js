@@ -7,6 +7,8 @@ import { CONFIG_PATH } from './config.js';
 
 const avatars = path.join(UPLOADS_DIR, 'avatars');
 const exclusive = { flag: 'wx', mode: 0o600 };
+// exFAT 等文件系统不支持硬链接；EEXIST 必须继续抛出，不能回退成覆盖。
+const linkUnsupported = error => ['ENOTSUP', 'EPERM', 'ENOSYS'].includes(error.code);
 const digest = data => createHash('sha256').update(data).digest('hex');
 const locations = digest(JSON.stringify([path.resolve(CONFIG_PATH), avatars]));
 const stat = file => fs.lstatSync(file, { throwIfNoEntry: false, bigint: true });
@@ -28,6 +30,26 @@ function imagePaths(id, name) {
 
 function configPaths(id) {
   return { backup: `${CONFIG_PATH}.${id}.old`, tmp: `${CONFIG_PATH}.${id}.tmp` };
+}
+
+function writeJournal(journal, manifest) {
+  fs.writeFileSync(`${journal}.tmp`, JSON.stringify(manifest), exclusive);
+  fs.renameSync(`${journal}.tmp`, journal);
+}
+
+// exFAT 等无硬链接卷：独占创建目标（撞名仍抛 EEXIST），先记录目标身份再写内容，
+// 恢复时凭身份区分本次写入与被外部替换的文件。
+function publishWithoutHardLink(journal, manifest, entry, target, bytes) {
+  const fd = fs.openSync(target, 'wx', 0o600);
+  try {
+    const info = fs.fstatSync(fd, { bigint: true });
+    entry.dev = String(info.dev);
+    entry.ino = String(info.ino);
+    writeJournal(journal, manifest);
+    fs.writeFileSync(fd, bytes);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function publishConfig(id, config, expected) {
@@ -53,21 +75,32 @@ export function publishImportFiles(dbPath, images, config) {
     config: config && { before: config.previous === null ? null : digest(config.previous), after: digest(config.contents) },
   };
   markImport(id);
-  fs.writeFileSync(`${journal}.tmp`, JSON.stringify(manifest), exclusive);
-  fs.renameSync(`${journal}.tmp`, journal);
+  writeJournal(journal, manifest);
   for (const { name, bytes } of images) {
     const { target, tmp } = imagePaths(id, name);
+    const entry = manifest.images.find(image => image.name === name);
     fs.writeFileSync(tmp, bytes, exclusive);
     // 独占发布，同时保留文件身份，便于区分重名文件和中途被替换的文件。
-    fs.linkSync(tmp, target);
+    try {
+      fs.linkSync(tmp, target);
+    } catch (error) {
+      if (!linkUnsupported(error)) throw error;
+      publishWithoutHardLink(journal, manifest, entry, target, bytes);
+    }
   }
   if (config) publishConfig(id, config, manifest.config.before);
 }
 
-function undoImage(target, tmp, hash) {
-  const staged = stat(tmp);
+function undoImage(target, tmp, hash, entry) {
   const current = stat(target);
-  if (!staged || !current || staged.dev !== current.dev || staged.ino !== current.ino) return;
+  if (!current || !current.isFile()) return;
+  if (entry.dev != null) {
+    // 无硬链接回退：目标是本次导入独占创建的，身份一致即未被外部替换，含半成品写入也可撤销。
+    if (String(current.dev) === entry.dev && String(current.ino) === entry.ino) remove(target);
+    return;
+  }
+  const staged = stat(tmp);
+  if (!staged || staged.dev !== current.dev || staged.ino !== current.ino) return;
   if (fileDigest(target) === hash) remove(target);
 }
 
@@ -103,10 +136,10 @@ export function reconcileImportFiles(dbPath) {
       failures.push(error);
     }
   }
-  for (const { name, hash } of images) {
+  for (const { name, hash, ...entry } of images) {
     try {
       const { target, tmp } = imagePaths(id, name);
-      if (!committed) undoImage(target, tmp, hash);
+      if (!committed) undoImage(target, tmp, hash, entry);
       if (stat(tmp)) fs.unlinkSync(tmp);
     } catch (error) {
       failures.push(error);
