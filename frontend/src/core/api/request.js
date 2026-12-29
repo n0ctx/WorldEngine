@@ -20,11 +20,13 @@ export async function uploadForm(url, formData) {
   return readJsonResponse(res, '上传失败');
 }
 
+export class HttpError extends Error {}
+
 /** 4xx/5xx 时抛错：优先 body.error，否则为「failMessage：状态码」 */
 async function assertOk(res, failMessage = '请求失败') {
   if (res.ok) return;
   const body = await res.json().catch(() => ({}));
-  throw new Error(body.error || `${failMessage}：${res.status}`);
+  throw new HttpError(body?.error || `${failMessage}：${res.status}`);
 }
 
 async function readJsonResponse(res, failMessage) {

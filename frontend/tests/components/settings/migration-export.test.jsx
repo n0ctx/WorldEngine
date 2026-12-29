@@ -57,7 +57,7 @@ it('卡和请求都刚好达到上限时仍按紧凑格式提交', async () => {
   card.padding = 'a'.repeat(8 * 1024 * 1024 - JSON.stringify(card).length);
   const data = { ...migration, worlds: [card, card], padding: '' };
   data.padding = 'b'.repeat(20 * 1024 * 1024 - JSON.stringify(data).length);
-  fetch.mockResolvedValue({ ok: true, json: async () => ({ worlds: [] }) });
+  fetch.mockResolvedValue({ ok: true, json: async () => ({ global_settings: {}, worlds: [{ id: 'one' }, { id: 'two' }] }) });
   await importMigration(data);
   expect(fetch).toHaveBeenCalledOnce();
   expect(fetch.mock.calls[0][1].body.length).toBe(20 * 1024 * 1024);

@@ -1,13 +1,20 @@
 import { useState, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useAppModeStore } from '../../core/state/appMode';
-import { downloadGlobalSettings, importGlobalSettings, downloadMigration, importMigration, readJsonFile } from '../../core/api/import-export';
+import { ImportOutcomeUnknown, downloadGlobalSettings, importGlobalSettings, downloadMigration, importMigration, readJsonFile } from '../../core/api/import-export';
 import { refreshCustomCss } from '../../core/api/custom-css-snippets';
 import { invalidateCache, loadRules } from '../../core/utils/regex-runner';
 import Button from '../ui/Button';
 import SectionTitle from '../ui/SectionTitle';
 import ConfirmModal from '../ui/ConfirmModal';
 import { SETTINGS_MODE } from '../../core/constants/settings';
+
+function importError(error, scope) {
+  const text = error instanceof ImportOutcomeUnknown
+    ? `无法确认导入结果。请重新连接并刷新页面，检查${scope}。确认未导入后再试。`
+    : `导入失败：${error.message}`;
+  return { type: 'err', text };
+}
 
 function migrationSummary({ worlds, global_settings: settings }) {
   const groups = [settings?.chat && '对话', settings?.writing && '写作'].filter(Boolean);
@@ -112,7 +119,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
       await importGlobalSettings(data);
       await finishImport(setMessage, `导入成功，已覆盖${modeLabel}全局设置`);
     } catch (e) {
-      setMessage({ type: 'err', text: `导入失败：${e.message}` });
+      setMessage(importError(e, `${modeLabel}全局设置`));
     } finally {
       setImporting(false);
     }
@@ -139,7 +146,7 @@ export default function ImportExportPanel({ settingsMode, onImportSuccess }) {
       const result = await importMigration(data);
       await finishImport(setMigrationMessage, migrationSummary(result));
     } catch (e) {
-      setMigrationMessage({ type: 'err', text: `导入失败：${e.message}` });
+      setMigrationMessage(importError(e, '全局设置和世界列表'));
     } finally {
       setMigrationImporting(false);
     }

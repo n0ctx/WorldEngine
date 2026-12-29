@@ -1,5 +1,5 @@
 import { MAX_CARD_PAYLOAD_BYTES, MAX_JSON_BODY_BYTES } from '../../../../shared/runtime-constants.mjs';
-import { request } from './request.js';
+import { HttpError, request } from './request.js';
 import { SETTINGS_MODE } from '../constants/settings';
 
 const BASE = '/api';
@@ -107,14 +107,24 @@ export async function downloadGlobalSettings(mode = SETTINGS_MODE.CHAT) {
   downloadJson(data, `worldengine-global-settings-${mode}.weglobal.json`);
 }
 
-/**
- * 导入全局设置（追加条目，覆盖 config 字段）
- */
+export class ImportOutcomeUnknown extends Error {}
+
+// 请求发出后，连接中断或成功响应损坏都不能说明写入已回滚。
+async function submitImport(url, body, confirmed) {
+  let result;
+  try {
+    result = await request(url, { method: 'POST', body });
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new ImportOutcomeUnknown('无法确认导入结果', { cause: error });
+  }
+  if (!confirmed(result)) throw new ImportOutcomeUnknown('无法确认导入结果');
+  return result;
+}
+
 export function importGlobalSettings(data) {
-  return request(`${BASE}/global-settings/import`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+  return submitImport(`${BASE}/global-settings/import`, JSON.stringify(data),
+    (result) => result?.ok === true && result.mode === (data.mode ?? SETTINGS_MODE.CHAT));
 }
 
 function migrationWarning(reason) {
@@ -151,7 +161,13 @@ export async function importMigration(data) {
   const body = JSON.stringify(data);
   const warning = migrationSizeWarning(body, data?.worlds);
   if (warning) throw new Error(warning);
-  return request(`${BASE}/migration/import`, { method: 'POST', body });
+  return submitImport(`${BASE}/migration/import`, body, (result) => {
+    if (!Array.isArray(result?.worlds) || result.worlds.length !== (data.worlds?.length ?? 0)) return false;
+    const settings = result.global_settings;
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return false;
+    return [SETTINGS_MODE.CHAT, SETTINGS_MODE.WRITING].every((mode) =>
+      data.global_settings?.[mode] ? settings[mode]?.ok === true : !settings[mode]);
+  });
 }
 
 /**

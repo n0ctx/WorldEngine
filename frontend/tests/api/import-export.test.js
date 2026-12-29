@@ -26,6 +26,7 @@ describe('import export api', () => {
     await exportPersona('persona-1');
     await exportWorld('world-1');
     await exportGlobalSettings('writing');
+    fetch.mockResolvedValueOnce(Response.json({ ok: true, mode: 'chat' }));
     await importGlobalSettings({ a: 1 });
     await importWorld({ world: { name: '群星海' } });
     await importCharacter('world-1', { character: { name: '阿塔' } });
