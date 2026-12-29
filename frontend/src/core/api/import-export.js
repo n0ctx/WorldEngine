@@ -34,10 +34,7 @@ export async function downloadCharacterCard(characterId, filename) {
  * 导入角色卡到指定世界，返回新建角色
  */
 export function importCharacter(worldId, data) {
-  return request(`${BASE}/worlds/${worldId}/import-character`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+  return submitImport(`${BASE}/worlds/${worldId}/import-character`, JSON.stringify(data), hasCreatedId);
 }
 
 /**
@@ -74,20 +71,14 @@ export async function downloadPersonaCard(personaId, filename) {
  * 导入玩家卡到指定世界，返回新建玩家
  */
 export function importPersona(worldId, data) {
-  return request(`${BASE}/worlds/${worldId}/import-persona`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+  return submitImport(`${BASE}/worlds/${worldId}/import-persona`, JSON.stringify(data), hasCreatedId);
 }
 
 /**
  * 导入世界卡，返回新建世界
  */
 export function importWorld(data) {
-  return request(`${BASE}/worlds/import`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+  return submitImport(`${BASE}/worlds/import`, JSON.stringify(data), hasCreatedId);
 }
 
 /**
@@ -107,7 +98,17 @@ export async function downloadGlobalSettings(mode = SETTINGS_MODE.CHAT) {
   downloadJson(data, `worldengine-global-settings-${mode}.weglobal.json`);
 }
 
+function hasCreatedId(result) {
+  return typeof result?.id === 'string' && result.id.trim().length > 0;
+}
+
 export class ImportOutcomeUnknown extends Error {}
+
+export function importErrorMessage(error, scope) {
+  return error instanceof ImportOutcomeUnknown
+    ? `无法确认导入结果。请重新连接并刷新页面，检查${scope}。确认未导入后再试。`
+    : `导入失败：${error.message}`;
+}
 
 // 代理可能在后端写入后才断开，超时、网关错误和没有错误说明的 5xx 都不能确认写入失败。
 function isImportRejection(error) {

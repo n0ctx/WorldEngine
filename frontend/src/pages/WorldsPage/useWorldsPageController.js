@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getWorlds, deleteWorld, reorderWorlds, updateWorld } from '../../core/api/worlds';
 import { getCharactersByWorld } from '../../core/api/characters';
 import { useWorldUpdateReload } from '../../core/hooks/useWorldUpdateReload.js';
-import { downloadWorldCard, importWorld, readJsonFile } from '../../core/api/import-export';
+import { downloadWorldCard, importErrorMessage, importWorld, readJsonFile } from '../../core/api/import-export';
 import { extractAccentColorFromImageSrc } from '../../core/utils/extractAccentColor.js';
 import { getAvatarUrl } from '../../core/utils/avatar';
 import { log } from '../../core/utils/logger.js';
@@ -20,7 +20,7 @@ export function useWorldsPageController() {
   const [actionsOpenId, setActionsOpenId] = useState(null);
   const worldImportRef = useRef(null);
 
-  const loadWorlds = useCallback(async () => {
+  const loadWorlds = useCallback(async ({ afterImport = false } = {}) => {
     setLoading(true);
     setLoadError('');
     try {
@@ -39,7 +39,9 @@ export function useWorldsPageController() {
       })));
     } catch (err) {
       setWorlds([]);
-      setLoadError(err.message || '读取世界列表失败');
+      setLoadError(afterImport
+        ? '世界卡已导入，但世界列表未能更新。请重试加载，无需重复导入。'
+        : err.message || '读取世界列表失败');
     } finally {
       setLoading(false);
     }
@@ -102,9 +104,9 @@ export function useWorldsPageController() {
           log.error('world.import.accent_backfill_failed', err);
         }
       }
-      await loadWorlds();
+      await loadWorlds({ afterImport: true });
     } catch (err) {
-      log.error('world.import_failed', err, { toast: `导入失败：${err.message}` });
+      log.error('world.import_failed', err, { toast: importErrorMessage(err, '世界列表') });
     } finally {
       setImportingWorld(false);
       event.target.value = '';

@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { useAppModeStore } from '../../core/state/appMode';
-import { ImportOutcomeUnknown, downloadGlobalSettings, importGlobalSettings, downloadMigration, importMigration, readJsonFile } from '../../core/api/import-export';
+import { importErrorMessage, downloadGlobalSettings, importGlobalSettings, downloadMigration, importMigration, readJsonFile } from '../../core/api/import-export';
 import { refreshCustomCss } from '../../core/api/custom-css-snippets';
 import { invalidateCache, loadRules } from '../../core/utils/regex-runner';
 import Button from '../ui/Button';
@@ -10,10 +10,7 @@ import ConfirmModal from '../ui/ConfirmModal';
 import { SETTINGS_MODE } from '../../core/constants/settings';
 
 function importError(error, scope) {
-  const text = error instanceof ImportOutcomeUnknown
-    ? `无法确认导入结果。请重新连接并刷新页面，检查${scope}。确认未导入后再试。`
-    : `导入失败：${error.message}`;
-  return { type: 'err', text };
+  return { type: 'err', text: importErrorMessage(error, scope) };
 }
 
 function migrationSummary({ worlds, global_settings: settings }) {

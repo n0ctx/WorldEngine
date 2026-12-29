@@ -1,11 +1,21 @@
 import { useState, useRef } from 'react';
 import { getCharactersByWorld } from '../../../core/api/characters';
-import { importCharacter, importPersona, readJsonFile } from '../../../core/api/import-export';
+import { importCharacter, importErrorMessage, importPersona, readJsonFile } from '../../../core/api/import-export';
 import { listCharacterStateFields } from '../../../core/api/character-state-fields';
 import { listPersonas } from '../../../core/api/personas';
 import { log } from '../../../core/utils/logger.js';
 
 // ── 角色卡 / 玩家卡导入 ────────────────────────────────────────────────────
+
+async function refreshImportedCards(card, load, setCards) {
+  try {
+    setCards(await load());
+  } catch (err) {
+    log.warn('character.import_refresh_failed', err, {
+      toast: `${card}已导入，但列表未能更新。请刷新页面，无需重复导入。`,
+    });
+  }
+}
 
 export function useCardImport(worldId, setCharacters, setPersonas) {
   const [importingChar, setImportingChar] = useState(false);
@@ -32,10 +42,9 @@ export function useCardImport(worldId, setCharacters, setPersonas) {
         }
       }
       await importCharacter(worldId, data);
-      const chars = await getCharactersByWorld(worldId);
-      setCharacters(chars);
+      await refreshImportedCards('角色卡', () => getCharactersByWorld(worldId), setCharacters);
     } catch (err) {
-      log.error('character.import_failed', err, { toast: `导入失败：${err.message}` });
+      log.error('character.import_failed', err, { toast: importErrorMessage(err, '当前世界的角色列表') });
     } finally {
       setImportingChar(false);
       e.target.value = '';
@@ -49,10 +58,9 @@ export function useCardImport(worldId, setCharacters, setPersonas) {
     try {
       const data = await readJsonFile(file);
       await importPersona(worldId, data);
-      const ps = await listPersonas(worldId);
-      setPersonas(ps);
+      await refreshImportedCards('玩家卡', () => listPersonas(worldId), setPersonas);
     } catch (err) {
-      log.error('character.import_failed', err, { toast: `导入失败：${err.message}` });
+      log.error('character.import_failed', err, { toast: importErrorMessage(err, '当前世界的「我扮演」列表') });
     } finally {
       setImportingPersona(false);
       e.target.value = '';
