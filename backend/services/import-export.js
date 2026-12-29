@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { getConfig, updateConfig } from './config.js';
+import { getConfig } from './config.js';
+import { readExportImage, runImport } from './import-export-storage.js';
 import {
   validateCharacterImportPayload,
   validatePersonaImportPayload,
@@ -33,7 +32,6 @@ import {
   listStateValuesForExport,
   listWorldIdsForExport,
   replaceGlobalSettingsRows,
-  runImportTransaction,
 } from '../db/queries/import-export.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
 import { parseSamplingOverrides, pickSamplingOverrides } from '../utils/constants.js';
@@ -44,14 +42,11 @@ import {
   EXPORT_FORMAT_GLOBAL_SETTINGS,
   EXPORT_FORMAT_MIGRATION,
 } from './import-export-constants.js';
-import { UPLOADS_DIR } from '../utils/data-dir.js';
 import { upgradeLegacyProfileDefaults } from '../utils/legacy-profile-keys.js';
 import { parseProfileDefaults, sanitizeProfileDefaults } from '../memory/state-memory-schema.js';
 import { sanitizeWorldProfileDefaults } from './world-profile-defaults.js';
 
 const log = createLogger('svc', 'green');
-
-const AVATARS_DIR = path.join(UPLOADS_DIR, 'avatars');
 
 // ─── 内部导入辅助函数 ─────────────────────────────────────────────────────────
 
@@ -59,18 +54,6 @@ function normalizeActiveTurnsImport(value) {
   const n = parseInt(value, 10);
   if (!Number.isFinite(n) || n < 0) return 1;
   return n;
-}
-
-/**
- * 保存 base64 头像到磁盘，返回 `avatars/<filename>` 相对路径；无数据或失败返回 null。
- * 注意：文件系统操作在事务内调用，不受 SQLite 事务保护（已知限制）。
- */
-function saveAvatarFile(entityId, avatarBase64, avatarMime) {
-  if (!avatarBase64 || !avatarMime) return null;
-  const ext = avatarMime.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
-  const filename = `${entityId}.${ext}`;
-  fs.writeFileSync(path.join(AVATARS_DIR, filename), Buffer.from(avatarBase64, 'base64'));
-  return `avatars/${filename}`;
 }
 
 /** 导入的 prompt 条目转成 world_prompt_entries 行（与 entries 一一对应） */
@@ -109,18 +92,6 @@ function stateValueRows(owner, entries, validKeySet, now) {
     .map((sv) => ({
       id: crypto.randomUUID(), ...owner, field_key: sv.field_key, default_value_json: sv.value_json, updated_at: now,
     }));
-}
-
-function readExportImage(relativePath) {
-  if (!relativePath) return {};
-  const imageFile = path.join(UPLOADS_DIR, relativePath);
-  if (!fs.existsSync(imageFile)) return {};
-
-  const ext = path.extname(imageFile).toLowerCase().replace('.', '');
-  return {
-    avatarBase64: fs.readFileSync(imageFile).toString('base64'),
-    avatarMime: ext === 'jpg' ? 'image/jpeg' : `image/${ext}`,
-  };
 }
 
 function serializeWorldPromptEntry(entry) {
@@ -187,7 +158,7 @@ function importedProfileDefaultsJson(profileDefaults) {
 }
 
 /** 角色卡 / 世界卡里的角色转成 characters 行；头像先写盘（在导入事务内调用） */
-function characterRow(characterId, worldId, charData, sortOrder, now) {
+function characterRow(saveAvatar, characterId, worldId, charData, sortOrder, now) {
   return {
     id: characterId,
     world_id: worldId,
@@ -197,7 +168,7 @@ function characterRow(characterId, worldId, charData, sortOrder, now) {
     post_prompt: charData.post_prompt ?? '',
     first_message: charData.first_message ?? '',
     profile_defaults_json: importedProfileDefaultsJson(charData.profile_defaults),
-    avatar_path: saveAvatarFile(characterId, charData.avatar_base64, charData.avatar_mime),
+    avatar_path: saveAvatar(characterId, charData.avatar_base64, charData.avatar_mime),
     sort_order: sortOrder,
     created_at: now,
     updated_at: now,
@@ -205,7 +176,7 @@ function characterRow(characterId, worldId, charData, sortOrder, now) {
 }
 
 /** 玩家卡 / 世界卡里的玩家转成 personas 行；头像先写盘（在导入事务内调用） */
-function personaRow(personaId, worldId, persona, sortOrder, now) {
+function personaRow(saveAvatar, personaId, worldId, persona, sortOrder, now) {
   return {
     id: personaId,
     world_id: worldId,
@@ -213,7 +184,7 @@ function personaRow(personaId, worldId, persona, sortOrder, now) {
     description: persona.description ?? '',
     system_prompt: persona.system_prompt ?? '',
     profile_defaults_json: importedProfileDefaultsJson(persona.profile_defaults),
-    avatar_path: saveAvatarFile(personaId, persona.avatar_base64, persona.avatar_mime),
+    avatar_path: saveAvatar(personaId, persona.avatar_base64, persona.avatar_mime),
     sort_order: sortOrder,
     created_at: now,
     updated_at: now,
@@ -226,8 +197,8 @@ function stateFieldKeySet(fields) {
   return keys;
 }
 
-function insertImportedWorldBase(data, worldId, now) {
-  const coverPath = saveAvatarFile(worldId, data.world.cover_base64, data.world.cover_mime);
+function insertImportedWorldBase(saveAvatar, data, worldId, now) {
+  const coverPath = saveAvatar(worldId, data.world.cover_base64, data.world.cover_mime);
   // 新版卡携带 accent_color/accent_source；旧卡缺省落 NULL，前端导入时可能用 canvas 补算，这里按卡片值落库。
   insertWorldRow({
     id: worldId,
@@ -282,9 +253,9 @@ function insertImportedStateFields(kind, worldId, fields, now) {
   })));
 }
 
-function insertImportedPersonas(worldId, personas, personaFields, now) {
+function insertImportedPersonas(saveAvatar, worldId, personas, personaFields, now) {
   const validFieldKeys = stateFieldKeySet(personaFields);
-  const rows = personas.map((persona, index) => personaRow(crypto.randomUUID(), worldId, persona, persona.sort_order ?? index, now));
+  const rows = personas.map((persona, index) => personaRow(saveAvatar, crypto.randomUUID(), worldId, persona, persona.sort_order ?? index, now));
   insertPersonaRows(rows);
   insertStateValueRows('persona', personas.flatMap((persona, index) => stateValueRows(
     { persona_id: rows[index].id, world_id: worldId }, persona.persona_state_values, validFieldKeys, now,
@@ -294,19 +265,20 @@ function insertImportedPersonas(worldId, personas, personaFields, now) {
   return rows[activeIndex >= 0 ? activeIndex : 0]?.id ?? null;
 }
 
-function insertImportedCharacters(worldId, characters, characterFields, now) {
+function insertImportedCharacters(saveAvatar, worldId, characters, characterFields, now) {
   const validFieldKeys = stateFieldKeySet(characterFields);
-  const rows = characters.map((character) => characterRow(crypto.randomUUID(), worldId, character, character.sort_order ?? 0, now));
+  const rows = characters.map((character) => characterRow(saveAvatar, crypto.randomUUID(), worldId, character, character.sort_order ?? 0, now));
   insertCharacterRows(rows);
   insertStateValueRows('character', characters.flatMap((character, index) => stateValueRows(
     { character_id: rows[index].id }, character.character_state_values, validFieldKeys, now,
   )));
 }
 
-function createImportedWorld(data) {
+function createImportedWorld(data, { saveAvatar }) {
+  validateWorldImportPayload(data);
   const now = Date.now();
   const worldId = crypto.randomUUID();
-  insertImportedWorldBase(data, worldId, now);
+  insertImportedWorldBase(saveAvatar, data, worldId, now);
 
   const personas = normalizeImportedPersonas(data);
   const promptEntries = data.prompt_entries ?? [];
@@ -325,9 +297,9 @@ function createImportedWorld(data) {
   const personaFields = data.persona_state_fields ?? [];
   insertImportedStateFields('persona', worldId, personaFields, now);
 
-  const activePersonaId = insertImportedPersonas(worldId, personas, personaFields, now);
+  const activePersonaId = insertImportedPersonas(saveAvatar, worldId, personas, personaFields, now);
   setActivePersona(worldId, activePersonaId);
-  insertImportedCharacters(worldId, data.characters ?? [], characterFields, now);
+  insertImportedCharacters(saveAvatar, worldId, data.characters ?? [], characterFields, now);
 
   return getWorldById(worldId);
 }
@@ -401,10 +373,10 @@ export function importCharacter(worldId, data) {
   // 获取目标世界的角色状态字段模板（用于验证 field_key）
   const validFieldKeys = getStateFieldKeySet('character', worldId);
 
-  const created = runImportTransaction(() => {
+  const created = runImport(({ saveAvatar }) => {
     const now = Date.now();
     const characterId = crypto.randomUUID();
-    insertCharacterRows([characterRow(characterId, worldId, data.character, getNextCharacterSortOrder(worldId), now)]);
+    insertCharacterRows([characterRow(saveAvatar, characterId, worldId, data.character, getNextCharacterSortOrder(worldId), now)]);
     // 只导入 field_key 在目标世界中存在的 state_values
     insertStateValueRows('character', stateValueRows(
       { character_id: characterId }, data.character_state_values, validFieldKeys, now,
@@ -450,10 +422,10 @@ export function importPersona(worldId, data) {
   const { persona, personaStateValues } = normalizePersonaImportData(data);
   const validFieldKeys = getStateFieldKeySet('persona', worldId);
 
-  const created = runImportTransaction(() => {
+  const created = runImport(({ saveAvatar }) => {
     const now = Date.now();
     const personaId = crypto.randomUUID();
-    insertPersonaRows([personaRow(personaId, worldId, persona, getNextPersonaSortOrder(worldId), now)]);
+    insertPersonaRows([personaRow(saveAvatar, personaId, worldId, persona, getNextPersonaSortOrder(worldId), now)]);
     insertStateValueRows('persona', stateValueRows(
       { persona_id: personaId, world_id: worldId }, personaStateValues, validFieldKeys, now,
     ));
@@ -512,9 +484,7 @@ export function exportWorld(worldId) {
 // ─── 导入世界卡 ──────────────────────────────────────────────────────────────
 
 export function importWorld(data) {
-  validateWorldImportPayload(data);
-
-  const created = runImportTransaction(() => createImportedWorld(data));
+  const created = runImport((transaction) => createImportedWorld(data, transaction));
   log.info(`world.import  ${formatMeta({
     worldId: created?.id,
     name: created?.name,
@@ -606,58 +576,9 @@ function globalRegexRuleRows(data, mode, now) {
     }));
 }
 
-function buildPromptConfigPatch(config) {
-  const patch = {};
-  if (typeof config.global_system_prompt === 'string') patch.global_system_prompt = config.global_system_prompt;
-  if (typeof config.global_post_prompt === 'string') patch.global_post_prompt = config.global_post_prompt;
-  return patch;
-}
-
-function buildChatConfigPatch(config) {
-  const patch = buildPromptConfigPatch(config);
-  if (typeof config.short_term_token_budget === 'number') patch.short_term_token_budget = config.short_term_token_budget;
-  if (typeof config.memory_expansion_enabled === 'boolean') patch.memory_expansion_enabled = config.memory_expansion_enabled;
-  return patch;
-}
-
-function buildWritingConfigPatch(writing) {
-  const patch = buildPromptConfigPatch(writing);
-  if (writing.short_term_token_budget === null || typeof writing.short_term_token_budget === 'number') {
-    patch.short_term_token_budget = writing.short_term_token_budget;
-  }
-  if (writing.llm && typeof writing.llm === 'object') {
-    const llmPatch = {};
-    if (writing.llm.provider === null || typeof writing.llm.provider === 'string') llmPatch.provider = writing.llm.provider;
-    if (writing.llm.provider_models && typeof writing.llm.provider_models === 'object' && !Array.isArray(writing.llm.provider_models)) {
-      llmPatch.provider_models = writing.llm.provider_models;
-    }
-    if (writing.llm.base_url === null || typeof writing.llm.base_url === 'string') llmPatch.base_url = writing.llm.base_url;
-    if (typeof writing.llm.model === 'string') llmPatch.model = writing.llm.model;
-    if (writing.llm.temperature === null || typeof writing.llm.temperature === 'number') llmPatch.temperature = writing.llm.temperature;
-    if (writing.llm.max_tokens === null || typeof writing.llm.max_tokens === 'number') llmPatch.max_tokens = writing.llm.max_tokens;
-    if (writing.llm.thinking_level === null || typeof writing.llm.thinking_level === 'string') llmPatch.thinking_level = writing.llm.thinking_level;
-    // 取值由配置层按 shared/sampling-params.mjs 规整；文件里没有这一组（旧版导出）时回到不发送
-    llmPatch.sampling = writing.llm.sampling;
-    patch.llm = llmPatch;
-  }
-  return patch;
-}
-
-function applyGlobalSettingsConfig(data, mode) {
-  if (mode === 'chat' && data.config && typeof data.config === 'object') {
-    const patch = buildChatConfigPatch(data.config);
-    if (Object.keys(patch).length > 0) updateConfig(patch);
-  }
-
-  if (mode === 'writing' && data.writing && typeof data.writing === 'object') {
-    const writingPatch = buildWritingConfigPatch(data.writing);
-    if (Object.keys(writingPatch).length > 0) updateConfig({ writing: writingPatch });
-  }
-}
-
 // ─── 导入全局设置 ─────────────────────────────────────────────────────────────
 
-export function importGlobalSettings(data) {
+function replaceGlobalSettings(data, { queueSettings }) {
   if (!data || data.format !== EXPORT_FORMAT_GLOBAL_SETTINGS) {
     throw new Error('全局设置文件格式不正确');
   }
@@ -665,17 +586,20 @@ export function importGlobalSettings(data) {
   // 兼容旧格式（无 mode 字段）：默认按 chat 处理
   const mode = data.mode === 'writing' ? 'writing' : 'chat';
   const now = Date.now();
-  runImportTransaction(() => replaceGlobalSettingsRows(
-    mode, globalCssSnippetRows(data, mode, now), globalRegexRuleRows(data, mode, now),
-  ));
-  applyGlobalSettingsConfig(data, mode);
+  replaceGlobalSettingsRows(mode, globalCssSnippetRows(data, mode, now), globalRegexRuleRows(data, mode, now));
+  queueSettings(data, mode);
+  return { ok: true, mode };
+}
+
+export function importGlobalSettings(data) {
+  const result = runImport((transaction) => replaceGlobalSettings(data, transaction));
 
   log.info(`global_settings.import  ${formatMeta({
-    mode,
+    mode: result.mode,
     cssSnippets: (data.custom_css_snippets ?? []).length,
     regexRules: (data.regex_rules ?? []).length,
   })}`);
-  return { ok: true, mode };
+  return result;
 }
 
 // ─── 全量迁移导出 ──────────────────────────────────────────────────────────────
@@ -700,18 +624,26 @@ export function importMigration(data) {
     throw new Error('全量迁移文件格式不正确');
   }
 
-  const results = { global_settings: {}, worlds: [] };
+  // 旧迁移缺少 mode 时由槽位决定；显式冲突不能按单独导入的默认值覆盖另一组设置。
+  const settings = [];
+  for (const mode of ['chat', 'writing']) {
+    const section = data.global_settings?.[mode];
+    if (!section) continue;
+    if (section.mode !== undefined && section.mode !== mode) throw new Error(`全局设置模式与 ${mode} 不一致`);
+    settings.push({ ...section, mode });
+  }
 
-  if (data.global_settings?.chat) {
-    results.global_settings.chat = importGlobalSettings(data.global_settings.chat);
-  }
-  if (data.global_settings?.writing) {
-    results.global_settings.writing = importGlobalSettings(data.global_settings.writing);
-  }
-  for (const worldData of (data.worlds ?? [])) {
-    const world = importWorld(worldData);
-    results.worlds.push({ id: world.id, name: world.name });
-  }
+  const results = runImport((transaction) => {
+    const imported = { global_settings: {}, worlds: [] };
+    for (const section of settings) {
+      imported.global_settings[section.mode] = replaceGlobalSettings(section, transaction);
+    }
+    for (const worldData of (data.worlds ?? [])) {
+      const { id, name } = createImportedWorld(worldData, transaction);
+      imported.worlds.push({ id, name });
+    }
+    return imported;
+  });
 
   log.info(`migration.import  ${formatMeta({ worlds: results.worlds.length })}`);
   return results;

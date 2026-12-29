@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { createConfigFile } from './config-file.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLogger, formatMeta } from '../utils/logger.js';
@@ -181,17 +181,6 @@ function deepMerge(target, source) {
     }
   }
   return result;
-}
-
-// 解析、迁移后的配置，按文件修改时间失效：本进程写入时直接更新，文件被外部改动后下次读取重新解析
-let cached = null;
-
-function writeConfigFile(config) {
-  fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
-  const tmpPath = `${CONFIG_PATH}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2), 'utf-8');
-  fs.renameSync(tmpPath, CONFIG_PATH);
-  cached = { mtimeMs: fs.statSync(CONFIG_PATH).mtimeMs, config: structuredClone(config) };
 }
 
 function ensurePlainObject(value, fallback = {}) {
@@ -544,37 +533,28 @@ function normalizeConfigSections(config) {
   return dirty;
 }
 
-/**
- * 读取当前配置，不存在则初始化默认配置并写入文件；每次返回独立副本，调用方可随意修改
- */
-export function getConfig() {
-  const stat = fs.statSync(CONFIG_PATH, { throwIfNoEntry: false });
-  if (!stat) {
-    writeConfigFile(DEFAULT_CONFIG);
-  } else if (cached?.mtimeMs !== stat.mtimeMs) {
-    const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf-8'));
-    // 三步都要执行，任一步改动过就回写
-    const dirty = [migrateConfig(config), normalizeLogging(config), normalizeConfigSections(config)].includes(true);
-    if (dirty) {
-      writeConfigFile(config);
-    } else {
-      cached = { mtimeMs: stat.mtimeMs, config };
-    }
-  }
-  return structuredClone(cached.config);
+function normalizeLoadedConfig(config) {
+  // 三步都要执行，任一步改动过就回写
+  return [migrateConfig(config), normalizeLogging(config), normalizeConfigSections(config)].includes(true);
 }
+
+function mergeConfigPatch(current, patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('配置更新必须是对象');
+  assertSupportedProviders(patch);
+  return normalizeConfigForPersist(deepMerge(current, patch));
+}
+
+const { getConfig, writeConfigFile, applyImportConfig } = createConfigFile(
+  CONFIG_PATH, DEFAULT_CONFIG, normalizeLoadedConfig, mergeConfigPatch,
+);
+export { getConfig, applyImportConfig };
 
 /**
  * 部分更新配置（深度合并），返回更新后的完整配置
  */
 export function updateConfig(patch) {
-  const current = getConfig();
- if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
- throw new Error('配置更新必须是对象');
- }
-  assertSupportedProviders(patch);
- const merged = normalizeConfigForPersist(deepMerge(current, patch));
- writeConfigFile(merged);
+  const merged = mergeConfigPatch(getConfig(), patch);
+  writeConfigFile(merged);
   log.info(`config.update  ${formatMeta({ keys: Object.keys(patch ?? {}) })}`);
   return merged;
 }
