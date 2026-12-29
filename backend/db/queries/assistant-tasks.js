@@ -17,13 +17,20 @@ function decodeRow(row) {
   };
 }
 
+const INSERT_TASK = `
+  INSERT INTO assistant_tasks (
+    id, status, context_json, messages_json, pending_user_messages_json,
+    model_context_json, context_usage_json, created_at, error, updated_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`;
+
+export function insertLegacyAssistantTask(task) {
+  return db.prepare(`${INSERT_TASK} ON CONFLICT(id) DO NOTHING`).run(...taskParams(task)).changes > 0;
+}
+
 export function upsertAssistantTask(task) {
   db.prepare(`
-    INSERT INTO assistant_tasks (
-      id, status, context_json, messages_json, pending_user_messages_json,
-      model_context_json, context_usage_json, created_at, error, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
+    ${INSERT_TASK} ON CONFLICT(id) DO UPDATE SET
       status = excluded.status,
       context_json = excluded.context_json,
       messages_json = excluded.messages_json,
@@ -33,7 +40,11 @@ export function upsertAssistantTask(task) {
       created_at = excluded.created_at,
       error = excluded.error,
       updated_at = excluded.updated_at
-  `).run(
+  `).run(...taskParams(task));
+}
+
+function taskParams(task) {
+  return [
     task.id,
     task.status,
     encodeJson(task.context, {}),
@@ -44,7 +55,7 @@ export function upsertAssistantTask(task) {
     task.createdAt,
     task.error ?? null,
     task.updatedAt,
-  );
+  ];
 }
 
 export function deleteAssistantTask(id) {

@@ -10,11 +10,12 @@ import { createLogger, formatMeta } from '../../backend/utils/logger.js';
 import {
   deleteAssistantTask,
   getLatestAssistantTask,
+  insertLegacyAssistantTask,
   listAssistantTasks,
   upsertAssistantTask,
 } from '../../backend/db/queries/assistant-tasks.js';
 
-import { deleteTaskFile, readAllTasks } from './state-store.js';
+import { archiveTaskFile, deleteTaskFile, readAllTasks } from './state-store.js';
 import { SSE_EVENTS } from './sse-events.js';
 
 const log = createLogger('as-store', 'magenta');
@@ -163,17 +164,16 @@ function importLegacySidecars() {
   let imported = 0;
   // guard-allow(perf-shape): 旧版 sidecar 一次性导入，导入后不再执行
   for (const row of rows) {
-    const task = hydrateTask({
-      ...row,
-      modelContext: row.modelContext ?? null,
-      updatedAt: row.updatedAt ?? row.createdAt,
-    });
+    const task = hydrateTask(row);
     if (!task) continue;
     try {
       // 走 cloneTaskForPersist 净化运行期字段（executionActive 等），避免把瞬时状态塞进 DB 行。
-      upsertAssistantTask(cloneTaskForPersist(task));
-      imported += 1;
-      try { deleteTaskFile(task.id); } catch { /* ignore */ }
+      if (insertLegacyAssistantTask(cloneTaskForPersist(task))) {
+        imported += 1;
+        deleteTaskFile(task.id);
+      } else {
+        archiveTaskFile(task.id);
+      }
     } catch (err) {
       log.warn(`IMPORT_LEGACY_FAIL  ${formatMeta({ taskId: task.id, error: err.message })}`);
     }

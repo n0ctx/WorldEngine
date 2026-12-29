@@ -10,6 +10,7 @@
 // - 校验 taskId:只允许 ^task-[a-zA-Z0-9]+$,防止 ../ 穿越目录。
 // - 默认目录:.temp/assistant/(与 plan-doc 同目录)。
 
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -46,16 +47,29 @@ export function deleteTaskFile(taskId) {
   }
 }
 
+// 冲突副本可能有独有的消息；移出扫描范围，避免删除 DB 任务后再次导入。
+export function archiveTaskFile(taskId) {
+  assertId(taskId);
+  const target = path.join(resolveDir(), `${taskId}.json`);
+  fs.renameSync(target, `${target}.${randomUUID()}.conflict`);
+}
+
 export function readAllTasks() {
   const dir = resolveDir();
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const out = [];
   for (const e of entries) {
     if (!e.isFile() || !e.name.endsWith('.json')) continue;
+    const id = path.basename(e.name, '.json');
+    if (!TASK_ID_RE.test(id)) continue;
     const full = path.join(dir, e.name);
     try {
       const raw = fs.readFileSync(full, 'utf8');
-      out.push(JSON.parse(raw));
+      const task = JSON.parse(raw);
+      if (task?.id !== id || typeof task.status !== 'string') continue;
+      if (task.messages != null && !Array.isArray(task.messages)) continue;
+      if (task.pendingUserMessages != null && !Array.isArray(task.pendingUserMessages)) continue;
+      out.push(task);
     } catch { /* 损坏文件跳过,不阻塞启动 */ }
   }
   return out;
