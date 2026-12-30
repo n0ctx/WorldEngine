@@ -11,6 +11,7 @@ import { getWorldById } from '../../../backend/services/worlds.js';
 
 import { fail } from './common.js';
 import { FIELD_TARGETS } from './refs.js';
+import { bandsView } from './dice.js';
 import { listFieldRows, fieldRef } from './fields.js';
 import { searchDocs } from './docs.js';
 import { FIND_DEFAULT_LIMIT, FIND_MAX_LIMIT } from './limits.js';
@@ -76,7 +77,7 @@ function scanWorld(world, needle, wants, tagWorld) {
     }
   }
   if (wants('dice')) {
-    for (const d of listDice(world.id)) add(hitLine(`dice:${d.id}`, d.name, { name: d.name, bands: d.bands.map((band) => band.prompt) }, needle));
+    for (const d of listDice(world.id)) add(hitLine(`dice:${d.id}`, d.name, { name: d.name, ...Object.fromEntries(Object.entries(bandsView(d.bands)).map(([points, prompt]) => [`bands.${points}`, prompt])) }, needle));
   }
   if (wants('character')) {
     for (const c of getCharactersByWorldId(world.id)) {

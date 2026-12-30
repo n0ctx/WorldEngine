@@ -23,7 +23,7 @@ function assertBatchSize(items, max) {
 }
 
 function planAll(items, order, plan, labelOf) {
-  const ctx = { pendingFields: new Map(), claimed: new Set() };
+  const ctx = { pendingFields: new Map(), fieldChanges: new Map(), claimed: new Set() };
   const steps = new Array(items.length);
   const problems = [];
   for (const index of order) {

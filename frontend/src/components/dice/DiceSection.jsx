@@ -11,6 +11,8 @@ import { PROMPT_WARN_CHARS, checkPreset, eventPreset, maxPromptChars } from '../
 import { log } from '../../core/utils/logger.js';
 import DieEditor from './DieEditor.jsx';
 
+const REFRESH_EVENTS = ['we:world-updated', 'we:persona-updated'];
+
 function facesBadge(die) {
   if (die.face_source === 'fixed') return <Badge>{die.faces} 面</Badge>;
   if (!die.field_id) return <Badge tone="danger">绑定的状态已删除</Badge>;
@@ -58,10 +60,11 @@ export default function DiceSection({ worldId }) {
   }, [load, worldId]);
   useEffect(() => {
     const timer = setTimeout(() => void reload(), 0);
-    window.addEventListener('we:world-updated', reload);
+    // 写卡助手改了骰子、字段或玩家初始值后重新读取
+    for (const name of REFRESH_EVENTS) window.addEventListener(name, reload);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener('we:world-updated', reload);
+      for (const name of REFRESH_EVENTS) window.removeEventListener(name, reload);
     };
   }, [reload]);
 

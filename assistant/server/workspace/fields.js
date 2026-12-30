@@ -51,10 +51,11 @@ export function listFieldRows(worldId, target) {
   return LOADERS[target](worldId);
 }
 
-// 库里的字段加上同一批里排在前面、即将新建的字段。
+// 库里的字段（套上同一批里排在前面的修改）加上同一批里即将新建的字段。
 export function fieldRowsWithPending(worldId, target, ctx) {
   const pending = (ctx?.pendingFields.get(worldId) ?? []).filter((row) => row.target === target);
-  return [...listFieldRows(worldId, target), ...pending];
+  const rows = listFieldRows(worldId, target).map((row) => ({ ...row, ...ctx?.fieldChanges.get(row.id) }));
+  return [...rows, ...pending];
 }
 
 /** 同一批里即将新建的字段，写成提案的 stateFieldOps，供条目条件引用 */
@@ -200,7 +201,7 @@ export function planCreateField(worldId, data, ctx) {
   return applyStep(proposal, `已创建 ${fieldRef(target, row.field_key)}（${row.label}）`);
 }
 
-export function planUpdateField(worldId, ref, data) {
+export function planUpdateField(worldId, ref, data, ctx) {
   const current = findField(worldId, ref.target, ref.key);
   const input = parseFields(data, FIELD_UPDATE_SPEC, 'field', {
     options: { current: () => current.enum_options },
@@ -209,6 +210,8 @@ export function planUpdateField(worldId, ref, data) {
   requireObjectKeys(input, 'field 没有要修改的字段');
   if ('label' in input) assertNotReservedLabel(ref.target, input.label);
   const proposal = fieldProposal(worldId, { op: 'update', target: ref.target, id: current.id, ...toFieldOp(input, current) });
+  const { op: _op, target: _changedTarget, id, ...changes } = proposal.stateFieldOps[0];
+  ctx.fieldChanges.set(id, { ...ctx.fieldChanges.get(id), ...changes });
   return applyStep(proposal, `已更新 ${fieldRef(ref.target, current.field_key)}`);
 }
 

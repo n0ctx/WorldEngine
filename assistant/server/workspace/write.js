@@ -18,8 +18,8 @@ import { runBatch } from './batch.js';
 import { MAX_BATCH_ITEMS, MAX_DELETE_REFS } from './limits.js';
 
 export const CREATE_KINDS = ['world', 'entry', 'field', 'character', 'persona', 'dice', 'css', 'regex'];
-// 同一批里的校验与落库顺序：字段先于引用它的条目、骰子和卡片。
-const KIND_RANK = { field: 0, entry: 1, dice: 1, css: 2, regex: 2, persona: 3, character: 4 };
+// 同一批里的校验与落库顺序：字段先于引用它的条目、骰子和卡片；骰子排在玩家卡之后，回执里的概率才按新的初始值算。
+const KIND_RANK = { field: 0, entry: 1, css: 2, regex: 2, persona: 3, character: 4, dice: 4 };
 const rankOfKind = (kind) => KIND_RANK[kind] ?? 5;
 const kindOfRef = (rawRef) => String(rawRef ?? '').trim().split(/[:@]/)[0];
 
@@ -65,7 +65,7 @@ function planUpdate(session, { ref: rawRef, data, invalid }, ctx) {
   switch (ref.kind) {
     case 'world': return planUpdateWorld(ref.id ?? worldIdOf(ref, session), data);
     case 'entry': return planUpdateEntry(ref.id, data, ctx);
-    case 'field': return planUpdateField(worldIdOf(ref, session), ref, data);
+    case 'field': return planUpdateField(worldIdOf(ref, session), ref, data, ctx);
     case 'character': return planUpdateCharacter(ref.id, data, ctx);
     case 'persona': return planUpdatePersona(loadPersona(ref, ref.worldId ?? session.worldId), data, ctx);
     case 'dice': return planUpdateDie(ref.id, data, ctx);

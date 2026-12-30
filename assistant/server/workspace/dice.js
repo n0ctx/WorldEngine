@@ -10,6 +10,7 @@ import { normalizeDie } from '../../../backend/services/dice-rules.js';
 
 import { compact, fail, parseFields, parseStoredValue, requireObjectKeys, requireText } from './common.js';
 import { any, bool, intAtLeast, object, oneOf, text } from './coerce.js';
+import { halfWidth, resolveFaces } from './dice-faces.js';
 import { fieldRowsWithPending } from './fields.js';
 
 const DICE_SPEC = {
@@ -22,11 +23,11 @@ const DICE_SPEC = {
 };
 export const DICE_FIELDS = Object.keys(DICE_SPEC);
 
-const POINTS_RE = /^(\d+)(?:\s*[-–~]\s*(\d+)|\s*(\+|以上))?$/;
+const POINTS_RE = /^(\d+)(?:\s*[-–—~]\s*(\d+)|\s*(\+|以上))?$/;
 const pointsOf = ({ min, max }) => (max === null ? `${min}+` : (min === max ? `${min}` : `${min}-${max}`));
 
 function parsePoints(key) {
-  const match = String(key).trim().match(POINTS_RE);
+  const match = halfWidth(key).match(POINTS_RE);
   if (!match) fail(`bands 的键写点数："1"、"2-5" 或 "16+"，收到 "${key}"`);
   const min = Number(match[1]);
   if (match[3]) return { min, max: null };
@@ -39,16 +40,18 @@ export function loadDie(id) {
   return die;
 }
 
-const bandsView = (bands) => Object.fromEntries(bands.map((band) => [pointsOf(band), band.prompt]));
+export const bandsView = (bands) => Object.fromEntries(bands.map((band) => [pointsOf(band), band.prompt]));
 
 function facesView(die) {
   if (die.face_source === 'fixed') return die.faces;
+  if (die.field_id && die.field_type !== 'number') return `（玩家.${die.field_label} 已不是数值，这颗骰子不会掷，请重写 faces）`;
   return die.field_id ? `玩家.${die.field_label}` : '（绑定的玩家状态已删除，这颗骰子不会掷，请重写 faces）';
 }
 
 // 当前激活玩家卡的初始值换成面数；取不到就不算概率
 function initialFaces(die) {
   if (die.face_source === 'fixed') return die.faces;
+  if (die.field_type !== 'number') return null;
   const row = getPersonaStateValuesWithFields(die.world_id).find((item) => item.field_key === die.field_key);
   const value = Math.floor(Number(parseStoredValue('number', row?.default_value_json)));
   return value >= 2 ? value : null;
@@ -90,29 +93,9 @@ export function listDiceRows(worldId) {
   }));
 }
 
-function findPersonaField(worldId, name, ctx) {
-  const rows = fieldRowsWithPending(worldId, 'persona', ctx);
-  const field = rows.find((row) => row.field_key === name)
-    ?? rows.find((row) => row.label === name)
-    ?? rows.find((row) => row.field_key === `${name}_user`);
-  if (field?.type === 'number') return field;
-  const available = rows.filter((row) => row.type === 'number').map((row) => `玩家.${row.label}`).join('、')
-    || '（无，可在同一批里先建 persona 层的 number 字段）';
-  return fail(`${field ? `玩家状态 "${name}" 不是数值类型` : `没有玩家状态 "${name}"`}，不能决定面数。可用：${available}`);
-}
-
-/** faces：整数（或数字文本）为固定面数，其余按玩家状态名处理。返回 { face_source, faces?, fieldKey? } */
-function resolveFaces(worldId, value, ctx) {
-  const raw = String(value ?? '').trim();
-  if (!raw || typeof value === 'object') fail('faces 写整数面数，或写 "玩家.<数值状态>" 让面数跟随它');
-  if (Number.isFinite(Number(raw))) return { face_source: 'fixed', faces: Number(raw) };
-  const scoped = raw.match(/^(世界|玩家|角色|world|persona|character)\.(.+)$/);
-  if (scoped && !['玩家', 'persona'].includes(scoped[1])) fail('面数目前只能跟随玩家状态，写成 "玩家.<数值状态>"');
-  return { face_source: 'persona_state', fieldKey: findPersonaField(worldId, scoped ? scoped[2].trim() : raw, ctx).field_key };
-}
-
 // 按点数逐档合并：写了的档新增或改写，null 删掉该档，没写的保持不变
 function mergeBands(current, changes) {
+  if (!changes || Object.keys(changes).length === 0) fail('bands 没有要改的档；删掉某一档写 { "1-5": null }');
   const merged = new Map(current.map((band) => [pointsOf(band), band]));
   for (const [key, prompt] of Object.entries(changes)) {
     const points = parsePoints(key);
@@ -123,11 +106,12 @@ function mergeBands(current, changes) {
   return [...merged.values()];
 }
 
-function checkDie(die) {
+function checkDie(die, storedBands = []) {
   try {
     return normalizeDie(die);
   } catch (err) {
-    return fail(`${err.message}。现在的各档：${die.bands.map(pointsOf).join('、')}${/重叠/.test(err.message) ? '；要换掉旧档，把它写成 null' : ''}`);
+    if (!/重叠/.test(err.message) || storedBands.length === 0) throw err;
+    return fail(`${err.message}。已有的各档：${storedBands.map(pointsOf).join('、')}；要换掉旧档，把它写成 null`);
   }
 }
 
@@ -140,7 +124,7 @@ function toPatch(worldId, input, currentBands, ctx) {
     ...('name' in input && { name: requireText(input.name, 'name（骰子名）') }),
     ...('trigger' in input && { trigger_mode: input.trigger }),
     ...('enabled' in input && { enabled: input.enabled }),
-    ...(input.bands && { bands: mergeBands(currentBands, input.bands) }),
+    ...('bands' in input && { bands: mergeBands(currentBands, input.bands) }),
     ...faces,
   };
   return { patch, bind: () => (fieldKey ? { ...patch, field_id: fieldIdOf(worldId, fieldKey) } : patch) };
@@ -155,7 +139,7 @@ function placeDie(worldId, id, order) {
 
 function oddsNote(die) {
   const faces = initialFaces(die);
-  if (!faces) return '初始值不足 2，状态变成 2 以上才会掷';
+  if (!faces) return die.field_type === 'number' ? '初始值不足 2，状态变成 2 以上才会掷' : '面数绑定已失效，请重写 faces';
   const odds = Object.entries(oddsView(die.bands, faces)).map(([points, chance]) => `${points} ${chance}`).join('，');
   return `${die.face_source === 'fixed' ? '' : '按初始值 '}${faces} 面：${odds}`;
 }
@@ -176,10 +160,12 @@ export function planCreateDie(worldId, data, ctx) {
 
 export function planUpdateDie(id, data, ctx) {
   const current = loadDie(id);
+  if (ctx.claimed.has(`dice:${id}`)) fail(`同一批里 dice:${id} 出现了两次；合并成一项再提交`);
+  ctx.claimed.add(`dice:${id}`);
   const input = parseFields(data, DICE_SPEC, 'dice');
   requireObjectKeys(input, 'dice 没有要修改的字段');
   const { patch, bind } = toPatch(current.world_id, input, current.bands, ctx);
-  checkDie({ ...current, ...patch });
+  checkDie({ ...current, ...patch }, current.bands);
   return async () => {
     updateDie(id, bind());
     placeDie(current.world_id, id, input.order);
