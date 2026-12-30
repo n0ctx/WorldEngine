@@ -133,7 +133,8 @@ test('会话删除被拒时保留流连接，提交后立即中止生成并关�
   const a = seed();
   const task = store.createSessionStreamTask({ sessionId: a.id, mode: 'chat', messages: [a.m] });
   const controller = new AbortController();
-  store.activeStreams.set(a.id, controller);
+  const { activeStreams } = await import('../../services/chat.js');
+  activeStreams.set(a.id, controller);
   let ends = 0;
   store.attachSessionStreamSse(a.id, task.id, { set() {}, on() {}, end() { ends++; } });
   await blocked('sessions', () => remove(a.base));
@@ -143,7 +144,7 @@ test('会话删除被拒时保留流连接，提交后立即中止生成并关�
   assert.ok((await remove(a.base)).ok);
   assert.equal(controller.signal.aborted, true);
   assert.equal(ends, 1);
-  assert.equal(store.activeStreams.has(a.id), false);
+  assert.equal(activeStreams.has(a.id), false);
   store.emitSessionStreamEvent(a.id, { delta: '迟到的内容' }, { taskId: task.id });
   assert.equal(store.getSessionStreamTaskSnapshot(a.id), null);
 });
