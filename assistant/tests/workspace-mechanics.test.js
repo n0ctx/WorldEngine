@@ -58,7 +58,7 @@ test('字段没写更新规则时默认随剧情更新，写空字符串才固�
   assert.equal(JSON.parse(ws.read('field:persona.血型')).update_instruction, undefined);
 });
 
-test('机制检查：指出不会变的、没人用的状态和掷完没变化的骰子，补好后通过', async () => {
+test('机制检查：指出不会变的、没人用的状态和没填全的卡片，补好后通过', async () => {
   const identity = { 性别: '男', 出生日期: '1000-01-01', 种族: '人', 出身: '港', 职业: '船工', 社会身份: ['甲'], 经历: ['乙'], 颜值: '普通', 身高: '170', 体重: '60', 发型: '短', 眼睛: '黑', 外貌特征: ['疤'], 身材特征: ['瘦'], 穿着: ['衣'] };
   const personality = { 核心性格: ['冷'], 行为习惯: ['慢'], 价值观: ['义'], 说话方式: ['短'] };
   const portrait = ['核心标签', '外貌特征', '气质表现', '过去经历', '外在性格', '内在性格', '性格优点', '性格缺陷', '世界观', '价值观'].map((item) => `${item}：${'甲'.repeat(45)}`).join('\n');
@@ -74,13 +74,12 @@ test('机制检查：指出不会变的、没人用的状态和掷完没变化�
     { kind: 'dice', data: { name: '意外', trigger: 'auto', faces: 20, bands: { 1: '下雨。' } } });
   assert.match(receipt, /还没有：玩家卡、角色卡/);
   assert.match(receipt, /「玩家.生命」要被骰子改动或触发条目，却没有 update_instruction/);
-  assert.match(receipt, /骰子「潜行」掷完不改变任何状态/);
   assert.match(receipt, /「角色.信任」没有任何条目或骰子用到/);
-  assert.match(receipt, /骰子改变的状态没有一个会触发 state 条目/);
+  assert.doesNotMatch(receipt, /骰子「/, '只写发生了什么、不改数值的骰子也算完整');
 
   const added = await ws.createMany([...cards, when('交心', '角色.信任', '>=', 60)]);
   assert.match(added, /「沈渡」里还有 \[填：…\] 占位/);
-  assert.match(added, /character:[\w-]+（沈渡）没填 人设的「方法论」、post_prompt、profile.眼睛；开场白只有 \d+ 字.*→ update 补上/);
+  assert.match(added, /character:[\w-]+（沈渡）没填 人设的「方法论」、post_prompt、profile.眼睛 → update 补上/);
   assert.doesNotMatch(added, /persona:[\w-]+（旅人）没填/);
   await ws.update(refOf(added, 'character'), { system_prompt: `${portrait}\n方法论：乙`, post_prompt: '不超过三段。', first_message: '雨夜。'.repeat(30), profile: { 眼睛: '灰' } });
   const fixed = await ws.updateMany([
@@ -95,7 +94,7 @@ test('机制检查：按初始值掷不到的档、失败档过大时提醒', as
     { kind: 'dice', data: { name: '探查', trigger: 'manual', faces: '玩家.悟性', bands: { '1-9': '悟性减少 1。', '10-19': '平手。', '20+': '悟性增加 1。' } } });
   assert.match(receipt, /「探查」按初始值只有 12 面，掷不到 20\+/);
   assert.match(receipt, /「探查」的 1-9 占 75%/);
-  assert.match(receipt, /还没有：.*至少两个玩家层状态/);
+  assert.doesNotMatch(receipt, /还没有：.*(条目|骰子|状态)/, '条目、骰子、状态要多少由题材决定');
 });
 
 test('更新条目时，没改到的旧条件即使已不可能成立也不拦住别的修改', async () => {
@@ -113,41 +112,30 @@ test('固定不变的能力可以只决定面数，不会被要求补更新规�
   assert.doesNotMatch(receipt, /update_instruction/);
 });
 
-test('人物网：谁的人设都没提到别的角色、几个角色初始态度一样时提醒；写上旧账后不再提醒', async () => {
-  const card = (kind, name, text, state) => ({ kind, data: { name, system_prompt: text, ...(state && { state }) } });
-  const { ws, receipt } = await setup('cast', field('character', '信任', { default: 0 }),
-    card('persona', '季衡', '落魄游士。'), card('character', '范沛', '秦吏，记着季衡的账。', { 信任: 5 }), card('character', '司马乐竹', '曾被范沛追捕。', { 信任: 5 }));
-  assert.match(receipt, /「季衡」「范沛」的人设没提到任何别的角色/, '只提到玩家不算和别的角色有关系');
-  assert.match(receipt, /几个角色的「信任」初始值都一样/);
-  const fixed = await ws.updateMany([
-    { ref: refOf(receipt, 'persona'), data: { system_prompt: '瞒着范沛放走了乐竹。' } },
-    { ref: refOf(receipt, 'character'), data: { system_prompt: '秦吏，还在找乐竹。', state: { 信任: 20 } } },
-  ]);
-  assert.doesNotMatch(fixed, /没提到任何别的角色|初始值都一样/);
-  const titled = await setup('cast-title', card('character', '克罗镇长', '守着账本，提防莉迪亚。'), card('character', '莉迪亚·韦恩', '姐姐被克罗推进潮门。'));
-  assert.doesNotMatch(titled.receipt, /没提到任何别的角色/, '只写姓、只写名都算提到');
+test('机制检查：没有骰子、状态，人物之间没有恩怨、初始态度一样的日常世界不会被要求补', async () => {
+  const card = (name) => ({ kind: 'character', data: { name, system_prompt: '街坊。', state: { 好感: 5 } } });
+  const { receipt } = await setup('daily', field('character', '好感', { default: 5 }), when('熟了', '角色.好感', '>=', 60), card('阿梅'), card('老丁'));
+  assert.doesNotMatch(receipt, /别的角色|初始值都一样|只有 \d+ 字|骰子/);
 });
 
 test('design 只是写在调用里的总案，不会当成资源内容', async () => {
   const ws = createWorkspace({});
   const { kind, data } = world('有总案');
-  assert.match(await createTool(ws).execute({ design: { 两难: '甲或乙' }, kind, ...data }), /^已创建 world:/);
+  assert.match(await createTool(ws).execute({ design: { 基调: '松弛' }, kind, ...data }), /^已创建 world:/);
 });
 
-test('总案把关：招牌状态没建成、没人推动或尽头没有收场时提醒；写卡片前递回旧账', async () => {
+test('总案把关：核心状态没建成时提醒；写卡片前递回基调、不要的和共同事实', async () => {
   const ws = createWorkspace({});
   const receipt = await createTool(ws).execute({
-    design: { 招牌状态: '世界.期限、破绽', 旧账: ['甲欠乙一条命｜三年前｜只有乙知道'] },
-    items: [world('把关'), field('world', '期限', { max: 10, default: 8 }), when('催促', '世界.期限', '<=', 5), entry('错字', { content: '他攁着门。' })],
+    design: { 基调: '松弛', 不要: '阴谋', 核心状态: '世界.期限、破绽', 共同事实: ['甲三年前借走乙的伞'] },
+    items: [world('把关'), field('world', '期限', { max: 10, default: 8 }), when('催促', '世界.期限', '<=', 5)],
   });
-  assert.match(receipt, /招牌状态「破绽」没有建成字段/);
-  assert.match(receipt, /招牌状态「期限」只有 1 条 state 条目盯着/);
-  assert.match(receipt, /招牌状态「期限」没有骰子推动/);
-  assert.match(receipt, /招牌状态「期限」走到尽头（0 或 10）时没有条目收场/);
-  assert.match(receipt, /逐条照这份旧账.*\n- 甲欠乙一条命/);
-  const later = await ws.createMany([{ kind: 'character', data: { name: '攁老板', system_prompt: '攁老板守门。' } }, when('到期', '世界.期限', '<=', 0)]);
-  assert.doesNotMatch(later, /逐条照这份旧账|走到尽头/, '已有卡片后不再递旧账');
-  const revised = await createTool(ws).execute({ design: { 招牌状态: '期限（世界层）' } });
+  assert.match(receipt, /核心状态「破绽」没有建成字段/);
+  assert.doesNotMatch(receipt, /「期限」/);
+  assert.match(receipt, /写卡片时对着这几条：\n- 基调：松弛\n- 不要：阴谋\n- 甲三年前借走乙的伞/);
+  const later = await ws.createMany([{ kind: 'character', data: { name: '乙', system_prompt: '乙守门。' } }]);
+  assert.doesNotMatch(later, /对着这几条/, '已有卡片后不再递');
+  const revised = await createTool(ws).execute({ design: { 核心状态: '期限（世界层）' } });
   assert.match(revised, /^总案已更新/);
   assert.doesNotMatch(revised, /没有建成字段/, '总案可以单独改');
 });
@@ -176,20 +164,20 @@ test('校对：把正文连同 ref 递回去一次，指出少见的字；换一
     personas: [{ id: 'p1', name: '攁老板', system_prompt: '攁老板守门。' }], characters: [],
     fields: [], conditions: [], watched: new Set(),
   };
-  const text = finalReading({ 旧账: [{ 谁: '甲欠乙', 哪年: '三年前' }] }, parts);
-  assert.match(text, /旧账「甲欠乙｜三年前」/);
+  const text = finalReading({ 不要: '阴谋', 共同事实: [{ 谁: '甲借乙的伞', 哪年: '三年前' }] }, parts);
+  assert.match(text, /共同事实「甲借乙的伞｜三年前」/);
+  assert.match(text, /不要：阴谋。有没有哪一处不符合/);
   assert.match(text, /\[entry:e1 content\]\n门规｜他攁着门。/);
   assert.match(text, /\[dice:d1 bands\.1-5\]\n失手。/);
   assert.doesNotMatch(text, /多半写错了/, '名字里有的字不算错字');
-  assert.match(finalReading({ 两难: '甲' }, { ...parts, personas: [] }), /多半写错了：「门规｜他攁着门。」/);
-  assert.match(finalReading({ 两难: '甲' }, { ...parts, fields: [{ name: '世界.名望', type: 'number', initial: ['5'] }] }), /没有条目理会：「世界.名望」/);
+  assert.match(finalReading({ 基调: '甲' }, { ...parts, personas: [] }), /多半写错了：「门规｜他攁着门。」/);
   assert.equal(finalReading(undefined, parts), '');
   const session = {};
-  setDesign(session, { 招牌状态: '期限' }, true);
+  setDesign(session, { 核心状态: '期限' }, true);
   beginReview(session, 'w1');
   session.finalReadingAsked = true;
-  setDesign(session, { 真相: '丙' }, false);
-  assert.deepEqual(session.design, { 招牌状态: '期限', 真相: '丙' });
+  setDesign(session, { 基调: '丙' }, false);
+  assert.deepEqual(session.design, { 核心状态: '期限', 基调: '丙' });
   beginReview(session, 'w2');
   assert.deepEqual([session.design, session.finalReadingAsked], [undefined, false]);
 });
@@ -212,7 +200,6 @@ test('骰子：单个点数的档按点数排好，不会被当成第一档', as
   const { ws, receipt } = await setup('band-order', field('persona', '生命'),
     { kind: 'dice', data: { name: '搏命', trigger: 'manual', faces: 20, bands: { 20: '生命增加 5。', '1-6': '生命减少 5。', '7-19': '生命减少 1。' } } });
   assert.match(receipt, /搏命，20 面：1-6 30%，7-19 65%，20 5%/);
-  assert.match(receipt, /「搏命」最好的 20 只占 5%/);
   assert.ok(ws.session.worldId);
 });
 
@@ -229,24 +216,22 @@ test('总案里的说明文字不当成字段；校对全文不随回执存下�
   const events = [];
   const tools = buildWrappedTools(ws, (event) => events.push(event));
   const create = tools.find((tool) => tool.function.name === 'create');
-  assert.doesNotMatch(await create.execute({ design: { 招牌状态: '期限，由骰子推动' } }), /没有建成字段/);
+  assert.doesNotMatch(await create.execute({ design: { 核心状态: '期限，由骰子推动' } }), /没有建成字段/);
   assert.equal(events[0].summary, '总案');
-  assert.match((await create.execute({ design: { 两难: '甲' }, data: { title: '丢了' } })).error, /kind 只能是/);
+  assert.match((await create.execute({ design: { 基调: '甲' }, data: { title: '丢了' } })).error, /kind 只能是/);
   const note = { function: { name: 'x' }, recordResult: true, execute: async () => `已更新\n${PROOF_HEADER}全文` };
   await wrapToolEvents(note, (event) => events.push(event)).execute({});
   assert.equal(events.at(-1).result, '已更新');
 });
 
-test('开场推演：指出一开局就生效的条目和没有条目理会的状态，角色层逐个角色算', () => {
+test('开场推演：指出一开局就生效的条目，角色层逐个角色算', () => {
   const state = (name, type, ...initial) => ({ name, type, initial });
   const cond = (entry_id, target_field, operator, value) => ({ entry_id, target_field, operator, value });
   const parts = {
     entries: [{ id: 'a', title: '债清' }, { id: 'b', title: '翻脸' }, { id: 'c', title: '戒严' }, { id: 'd', title: '双重', condition_logic: 'OR' }],
-    fields: [state('玩家.欠账', 'number', '25'), state('角色.好感', 'number', '30', '-10'), state('世界.局势', 'enum', '太平'), state('世界.名望', 'number', '5'), state('玩家.算计', 'number', '12'), state('玩家.背包', 'list', null)],
+    fields: [state('玩家.欠账', 'number', '25'), state('角色.好感', 'number', '30', '-10'), state('世界.局势', 'enum', '太平'), state('玩家.背包', 'list', null)],
     conditions: [cond('a', '玩家.欠账', '<=', '0'), cond('b', '角色.好感', '<=', '-10'), cond('c', '世界.局势', '等于', '戒严'), cond('d', '玩家.欠账', '>', '90'), cond('d', '世界.局势', '等于', '太平')],
-    watched: new Set(['玩家.欠账', '角色.好感', '世界.局势']), dice: [{ faces: '玩家.算计' }],
   };
-  const [active, ignored] = openingNotes(parts);
+  const [active] = openingNotes(parts);
   assert.match(active, /一开局就生效：「翻脸」「双重」。/);
-  assert.match(ignored, /没有条目理会：「世界.名望」。/);
 });

@@ -78,11 +78,9 @@ export function oddsWarnings(die) {
   const odds = oddsView(die.bands, faces);
   const unreachable = die.bands.map(pointsOf).filter((points) => odds[points] === '0%');
   const first = pointsOf(die.bands[0]);
-  const last = pointsOf(die.bands.at(-1));
   return [
     unreachable.length > 0 && `骰子「${die.name}」按初始值只有 ${faces} 面，掷不到 ${unreachable.join('、')}`,
     die.bands.length > 1 && parseFloat(odds[first]) > 60 && `骰子「${die.name}」的 ${first} 占 ${odds[first]}，若是失败档，玩家会不敢掷`,
-    die.bands.length > 1 && !unreachable.includes(last) && parseFloat(odds[last]) < 10 && `骰子「${die.name}」最好的 ${last} 只占 ${odds[last]}，几乎掷不到`,
   ].filter(Boolean).map((text) => `${text} → 用 update 改 bands 的分界（旧档写 null），或提高玩家卡的初始值`);
 }
 

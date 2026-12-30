@@ -12,8 +12,8 @@ import { getWorldById } from '../../../backend/services/worlds.js';
 import { listDice } from '../../../backend/services/dice.js';
 
 import { parseStoredValue } from './common.js';
-import { cardGaps, castProblems, leftoverPlaceholders } from './card-gaps.js';
-import { designProblems, finalReading, ledgerReminder } from './design-review.js';
+import { cardGaps, leftoverPlaceholders } from './card-gaps.js';
+import { designProblems, designReminder, finalReading } from './design-review.js';
 import { bandsView, oddsWarnings } from './dice.js';
 import { listFieldRows } from './fields.js';
 
@@ -52,8 +52,6 @@ function loadParts(worldId) {
     id: die.id,
     prompts: Object.entries(bandsView(die.bands)),
     warnings: oddsWarnings(die),
-    name: die.name,
-    manual: die.trigger_mode === 'manual',
     faces: die.face_source === 'persona_state' ? `玩家.${die.field_label}` : null,
     text: die.bands.map((band) => band.prompt).join('\n'),
   }));
@@ -62,26 +60,12 @@ function loadParts(worldId) {
   const watched = new Set(conditionRows.map((c) => c.target_field.split('.').slice(0, 2).join('.')));
   return {
     entries, fields, dice, watched, characters, conditions: conditionRows,
-    attitudes: fields.filter((f) => f.name.startsWith('角色.') && f.type === 'number').map((f) => ({ label: f.label, max: f.max, values: f.initial })),
     personas: getPersonasByWorldId(worldId).filter((p) => p.name?.trim()),
   };
 }
 
-function missingParts({ entries, fields, dice, personas, characters }) {
-  const count = (type) => entries.filter((e) => e.trigger_type === type).length;
-  const checks = [
-    [count('always') > 0, 'always 条目（前提与当前局势）'],
-    [count('keyword') > 0, 'keyword 条目（地点、势力、物品）'],
-    [count('llm') > 0, 'llm 条目（长期压力、隐藏事实）'],
-    [count('state') > 0, 'state 条目（状态到阈值时的新处境）'],
-    [dice.some((d) => d.manual), 'manual 骰子（玩家行动的成败）'],
-    [dice.some((d) => !d.manual), 'auto 骰子（不请自来的意外）'],
-    [fields.filter((f) => f.name.startsWith('玩家.')).length > 1, '至少两个玩家层状态（一个会耗尽，一个靠它掷骰）'],
-    [personas.length > 0, '玩家卡'],
-    [characters.length > 0, '角色卡'],
-  ];
-  return checks.filter(([present]) => !present).map(([, name]) => name);
-}
+// 条目、状态、骰子要多少由题材决定，不在这里要求；只提醒卡片还没建
+const missingCards = ({ personas, characters }) => [personas.length === 0 && '玩家卡', characters.length === 0 && '角色卡'].filter(Boolean);
 
 const mentions = (text, field) => text.includes(field.label);
 
@@ -93,14 +77,10 @@ function brokenLinks({ entries, fields, dice, watched }) {
   const named = (rows) => quote(rows.map((row) => row.name));
   const frozen = fields.filter((f) => !f.moves && (rolled.has(f.name) || watched.has(f.name)));
   const idle = fields.filter((f) => !drivers.has(f.name) && !narrated(f));
-  const hollow = dice.filter((d) => d.manual && !fields.some((f) => mentions(d.text, f)));
-  const open = dice.length > 0 && watched.size > 0 && ![...rolled].some((name) => watched.has(name));
   return [
     frozen.length > 0 && `${named(frozen)}要被骰子改动或触发条目，却没有 update_instruction，数值不会变 → update 补上`,
-    hollow.length > 0 && `骰子${named(hollow)}掷完不改变任何状态 → 在 bands 里写明哪个状态增减多少，状态名照抄字段标签`,
-    idle.length > 0 && `${named(idle)}没有任何条目或骰子用到 → 给它加一条 state 条目，或写进骰子后果`,
+    idle.length > 0 && `${named(idle)}没有任何条目或骰子用到 → 接上，或删掉这个状态`,
     ...dice.flatMap((d) => d.warnings),
-    open && '骰子改变的状态没有一个会触发 state 条目 → 让条目条件引用骰子会改的状态',
   ].filter(Boolean);
 }
 
@@ -108,8 +88,8 @@ function brokenLinks({ entries, fields, dice, watched }) {
 function mechanicsNote(worldId, session) {
   const { design } = session;
   const parts = loadParts(worldId);
-  const missing = missingParts(parts);
-  const problems = [...brokenLinks(parts), ...castProblems(parts), ...leftoverPlaceholders(parts), ...designProblems(design, parts), ...cardGaps(worldId, parts)];
+  const missing = missingCards(parts);
+  const problems = [...brokenLinks(parts), ...leftoverPlaceholders(parts), ...designProblems(design, parts), ...cardGaps(worldId, parts)];
   if (missing.length === 0 && problems.length === 0) {
     const reading = session.finalReadingAsked ? '' : finalReading(design, parts);
     session.finalReadingAsked = true;
@@ -119,7 +99,7 @@ function mechanicsNote(worldId, session) {
     '',
     ...(missing.length > 0 ? [`还没有：${missing.join('、')}`] : []),
     ...(problems.length > 0 ? [`机制检查，回复用户前改好：\n${problems.map((p) => `- ${p}`).join('\n')}`] : []),
-    ...[ledgerReminder(design, parts)].filter(Boolean),
+    ...[designReminder(design, parts)].filter(Boolean),
   ].join('\n');
 }
 
