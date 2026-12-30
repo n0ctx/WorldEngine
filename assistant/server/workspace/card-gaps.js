@@ -4,6 +4,8 @@ import { getEditableProfileFields, parseProfileDefaults } from '../../../backend
 
 // 与 docs/world.md、docs/character.md 示例里的占位写法一致
 const LEFTOVER = /\[填[：:][^\]]*\]/;
+// docs/character.md 人设格式里每个人物都要写的项；模型写得省时常整项跳过
+const PORTRAIT_ITEMS = ['核心标签', '外貌特征', '气质表现', '过去经历', '外在性格', '内在性格', '性格优点', '性格缺陷', '世界观', '价值观', '方法论'];
 const CARD_KINDS = [
   { list: 'personas', kind: 'persona', entityType: 'player', required: ['system_prompt'] },
   { list: 'characters', kind: 'character', entityType: 'character', required: ['system_prompt', 'post_prompt', 'first_message'] },
@@ -25,7 +27,9 @@ export function cardGaps(worldId, cards) {
     const profileFields = getEditableProfileFields(worldId, entityType);
     return cards[list].map((card) => {
       const profile = parseProfileDefaults(card.profile_defaults_json);
+      const portrait = card.system_prompt?.trim();
       const lacking = [
+        ...(portrait ? PORTRAIT_ITEMS.filter((item) => !portrait.includes(item)).map((item) => `人设的「${item}」`) : []),
         ...required.filter((key) => !card[key]?.trim()),
         ...profileFields.filter((f) => !(f.key in profile)).map((f) => `profile.${f.label}`),
       ];

@@ -57,9 +57,10 @@ test('字段没写更新规则时默认随剧情更新，写空字符串才固�
 test('机制检查：指出不会变的、没人用的状态和掷完没变化的骰子，补好后通过', async () => {
   const identity = { 性别: '男', 出生日期: '1000-01-01', 种族: '人', 出身: '港', 职业: '船工', 社会身份: ['甲'], 经历: ['乙'], 颜值: '普通', 身高: '170', 体重: '60', 发型: '短', 眼睛: '黑', 外貌特征: ['疤'], 身材特征: ['瘦'], 穿着: ['衣'] };
   const personality = { 核心性格: ['冷'], 行为习惯: ['慢'], 价值观: ['义'], 说话方式: ['短'] };
+  const portrait = ['核心标签', '外貌特征', '气质表现', '过去经历', '外在性格', '内在性格', '性格优点', '性格缺陷', '世界观', '价值观'].map((item) => `${item}：甲`).join('\n');
   const cards = [
-    { kind: 'persona', data: { name: '旅人', system_prompt: '人设', profile: identity } },
-    { kind: 'character', data: { name: '沈渡', system_prompt: '人设', first_message: '[填：开场]', profile: { ...identity, ...personality, 眼睛: '' } } },
+    { kind: 'persona', data: { name: '旅人', system_prompt: `${portrait}\n方法论：乙`, profile: identity } },
+    { kind: 'character', data: { name: '沈渡', system_prompt: portrait, first_message: '[填：开场]', profile: { ...identity, ...personality, 眼睛: '' } } },
   ];
   const { ws, receipt } = await setup('loop',
     field('persona', '生命', { update_instruction: '' }), field('character', '信任'),
@@ -75,9 +76,9 @@ test('机制检查：指出不会变的、没人用的状态和掷完没变化�
 
   const added = await ws.createMany([...cards, when('交心', '角色.信任', '>=', 60)]);
   assert.match(added, /「沈渡」里还有 \[填：…\] 占位/);
-  assert.match(added, /character:[\w-]+（沈渡）没填 post_prompt、profile.眼睛 → update 补上/);
+  assert.match(added, /character:[\w-]+（沈渡）没填 人设的「方法论」、post_prompt、profile.眼睛 → update 补上/);
   assert.doesNotMatch(added, /persona:[\w-]+（旅人）没填/);
-  await ws.update(refOf(added, 'character'), { post_prompt: '不超过三段。', first_message: '雨夜。', profile: { 眼睛: '灰' } });
+  await ws.update(refOf(added, 'character'), { system_prompt: `${portrait}\n方法论：乙`, post_prompt: '不超过三段。', first_message: '雨夜。', profile: { 眼睛: '灰' } });
   const fixed = await ws.updateMany([
     { ref: 'field:persona.生命', data: { update_instruction: '受伤时减少。' } },
     { ref: refOf(receipt, 'dice'), data: { bands: { '1-10': '被人看见，生命减少 10。' } } },
