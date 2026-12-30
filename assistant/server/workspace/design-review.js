@@ -44,10 +44,10 @@ function rareWords(texts, names) {
 export const designProblems = (design, { fields }) => unbuiltStates(design, fields)
   .map((label) => `总案的核心状态「${label}」没有建成字段 → 建出来；不需要就用 create 只传 design 改掉「核心状态」`);
 
-/** 写卡片之前，把总案里的味道和共同事实递回来：隔了几千字，模型容易写偏。 */
+/** 写卡片之前，把总案里的味道、局面和共同事实递回来：隔了几千字，模型容易写偏。 */
 export function designReminder(design, { characters }) {
   if (characters.length > 0) return '';
-  const tone = ['基调', '不要'].filter((key) => asText(design?.[key]).trim()).map((key) => `- ${key}：${asText(design[key])}`);
+  const tone = ['基调', '不要', '眼前的事', '人物'].filter((key) => asText(design?.[key]).trim()).map((key) => `- ${key}：${asText(design[key])}`);
   const rows = [...tone, ...factsOf(design).map((row) => `- ${row}`)];
   return rows.length > 0 ? `写卡片时对着这几条：\n${rows.join('\n')}` : '';
 }
@@ -72,13 +72,13 @@ export function finalReading(design, parts) {
   const prose = proseOf(parts);
   const rare = rareWords(prose.map(([, text]) => text), [...personas, ...characters].map((c) => c.name).concat(entries.map((e) => e.title)));
   return [
-    `${PROOF_HEADER}下面是已写入的全部正文，从用户的角度读一遍，把问题收齐，用一次 edit（items 可同时改多个资源）改好就回复用户，个别没对上的不用再追；没有问题就直接回复：`,
+    `${PROOF_HEADER}下面是已写入的全部正文，从用户的角度读一遍，把问题收齐，写错的用一次 edit（items 可同时改多个资源）改好，缺的用一次 create 补上，然后就回复用户，个别没对上的不用再追；没有问题就直接回复：`,
     ...['基调', '不要'].filter((key) => asText(design[key]).trim()).map((key) => `- ${key}：${asText(design[key])}。有没有哪一处不符合`),
     '- 错字、生造的词、读不通的半句话，整句改通顺',
     ...(rare.length > 0 ? [`- 这几处的字很少见，多半写错了：${rare.map((r) => `「${r}」`).join('')}`] : []),
     '- 同一件事、同一个人的年龄身份、各张开场白里的时间，几处说法一致吗',
-    '- 用户点名的玩法，每一种都真的能玩吗：有没有对应的骰子或状态，状态高低两头各会怎样；缺的用 create 补上',
-    '- 要让 {{user}} 去弄清楚的事，真实答案和看得出来的地方写进条目了吗；没写就用 create 补一条',
+    '- 用户点名的玩法，每一种都真的能玩吗：有没有对应的骰子或状态，状态高低两头各会怎样',
+    '- 要让 {{user}} 去弄清楚的事，真实答案和看得出来的地方写进条目了吗',
     ...factsOf(design).map((row) => `- 共同事实「${row}」`),
     ...openingNotes(parts),
     ...(personas.length > 1 ? [`- 现在有 ${personas.length} 张玩家卡（${personas.map((p) => `persona:${p.id} ${p.name}`).join('、')}）；用户没要多张时，把内容合到一张再删掉多余的`] : []),

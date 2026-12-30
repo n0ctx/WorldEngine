@@ -124,15 +124,15 @@ test('design 只是写在调用里的总案，不会当成资源内容', async (
   assert.match(await createTool(ws).execute({ design: { 基调: '松弛' }, kind, ...data }), /^已创建 world:/);
 });
 
-test('总案把关：核心状态没建成时提醒；写卡片前递回基调、不要的和共同事实', async () => {
+test('总案把关：核心状态没建成时提醒；写卡片前递回基调、不要的、眼前的事、人物和共同事实', async () => {
   const ws = createWorkspace({});
   const receipt = await createTool(ws).execute({
-    design: { 基调: '松弛', 不要: '阴谋', 核心状态: '世界.期限、破绽', 共同事实: ['甲三年前借走乙的伞'] },
+    design: { 基调: '松弛', 不要: '阴谋', 眼前的事: '伞不见了', 人物: '乙想找回伞', 核心状态: '世界.期限、破绽', 共同事实: ['甲三年前借走乙的伞'] },
     items: [world('把关'), field('world', '期限', { max: 10, default: 8 }), when('催促', '世界.期限', '<=', 5)],
   });
   assert.match(receipt, /核心状态「破绽」没有建成字段/);
   assert.doesNotMatch(receipt, /「期限」/);
-  assert.match(receipt, /写卡片时对着这几条：\n- 基调：松弛\n- 不要：阴谋\n- 甲三年前借走乙的伞/);
+  assert.match(receipt, /写卡片时对着这几条：\n- 基调：松弛\n- 不要：阴谋\n- 眼前的事：伞不见了\n- 人物：乙想找回伞\n- 甲三年前借走乙的伞/);
   const later = await ws.createMany([{ kind: 'character', data: { name: '乙', system_prompt: '乙守门。' } }]);
   assert.doesNotMatch(later, /对着这几条/, '已有卡片后不再递');
   for (const none of ['不设状态', '无需状态', '暂不需要', '没有']) assert.doesNotMatch(await createTool(ws).execute({ design: { 核心状态: none } }), /没有建成字段/, `${none} 是说不用建`);
@@ -168,6 +168,8 @@ test('校对：把正文连同 ref 递回去一次，指出少见的字；换一
   const text = finalReading({ 不要: '阴谋', 共同事实: [{ 谁: '甲借乙的伞', 哪年: '三年前' }] }, parts);
   assert.match(text, /共同事实「甲借乙的伞｜三年前」/);
   assert.match(text, /不要：阴谋。有没有哪一处不符合/);
+  assert.match(text, /写错的用一次 edit.*缺的用一次 create 补上/);
+  assert.match(text, /点名的玩法.*状态高低两头/);
   assert.match(text, /\[entry:e1 content\]\n门规｜他攁着门。/);
   assert.match(text, /\[dice:d1 bands\.1-5\]\n失手。/);
   assert.doesNotMatch(text, /多半写错了/, '名字里有的字不算错字');
