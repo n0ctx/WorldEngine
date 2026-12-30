@@ -35,7 +35,9 @@ function on(note) {
   return { value: 'thinking_enabled', label: note ? `开启（${note}）` : '开启' };
 }
 
-const MINIMAX_LEVELS = [off('M3'), on(), ...efforts(['low', 'medium', 'high', 'xhigh', 'max'], 'M3.1 Flash')];
+const MINIMAX_LEVELS = [off('M3、DeepSeek'), on(), ...efforts(['low', 'medium', 'high', 'xhigh', 'max'], 'M4、M3.1 Flash、DeepSeek')];
+// M4 与 M3.1 Flash 必须思考，发关闭会报 400
+const MINIMAX_ALWAYS_THINKING_LEVELS = [on(), ...efforts(['low', 'medium', 'high', 'xhigh', 'max'])];
 const QWEN_LEVELS = [off(), on('强度由模型决定'), ...budgets('qwen')];
 const LOCAL_EFFORT_LEVELS = [off(), ...efforts(['low', 'medium', 'high'])];
 const QWEN4_RP_LEVELS = [off(), ...efforts(['low', 'high', 'xhigh'])];
@@ -79,13 +81,21 @@ export function usesQwen4RpThinking(provider, model) {
   return provider === 'llamacpp' && model === 'qwen4-35b-rp';
 }
 
+function isMiniMaxAlwaysThinking(provider, model) {
+  return (provider === 'minimax' || provider === 'minimax-coding') && /^MiniMax-M(4|3\.1)(-|$)/i.test(model ?? '');
+}
+
 export function getThinkingOptions(provider, model) {
-  return usesQwen4RpThinking(provider, model) ? QWEN4_RP_LEVELS : (PROVIDER_THINKING_LEVELS[provider] ?? []);
+  if (usesQwen4RpThinking(provider, model)) return QWEN4_RP_LEVELS;
+  if (isMiniMaxAlwaysThinking(provider, model)) return MINIMAX_ALWAYS_THINKING_LEVELS;
+  return PROVIDER_THINKING_LEVELS[provider] ?? [];
 }
 
 export function normalizeThinkingLevel(provider, level, model) {
   // 旧版共用 llama.cpp 的「中」。迁到最低的开启档，避免让副模型因升档而变慢。
   if (level === 'effort_medium' && usesQwen4RpThinking(provider, model)) return 'effort_low';
+  // 原本要「关闭」的人想少思考；回到「自动」反而是服务端默认的最高档。
+  if (level === 'thinking_disabled' && isMiniMaxAlwaysThinking(provider, model)) return 'effort_low';
   return getThinkingOptions(provider, model).some((option) => option.value === level) ? level : null;
 }
 

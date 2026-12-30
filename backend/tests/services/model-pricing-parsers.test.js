@@ -114,9 +114,12 @@ test('MiniMax 取删除线之后的现价，M3 多档时保留首个标准档', 
     '| **MiniMax-M3**<br />≤ 512k 输入 tokens <span className="x">永久五折</span> | ~~4.20~~ 2.10 | ~~16.80~~ 8.40 | ~~0.84~~ 0.42 |',
     '| **MiniMax-M3**<br />> 512k 输入 tokens\\* <span className="x">永久五折</span> | ~~8.40~~ 4.20 | ~~33.60~~ 16.80 | ~~1.68~~ 0.84 |',
     '| **MiniMax-M2.7** | 2.1 | 8.4 | 0.42 | 2.625 |',
+    '| **DeepSeek-Flash**（高峰） | 2.00 | 8.00 | 0.04 |',
+    '| **DeepSeek-Flash**（空闲） | 1.00 | 4.00 | 0.02 |',
   ].join('\n');
   const map = parseMiniMaxPricingMarkdown(md);
   assert.deepEqual(map.get('MiniMax-M3'), { inputPrice: 2.1, outputPrice: 8.4, cacheReadPrice: 0.42 });
+  assert.deepEqual(map.get('DeepSeek-Flash'), { inputPrice: 2, outputPrice: 8, cacheReadPrice: 0.04 });
   assert.deepEqual(map.get('MiniMax-M2.7'), { inputPrice: 2.1, outputPrice: 8.4, cacheReadPrice: 0.42, cacheWritePrice: 2.625 });
 });
 

@@ -81,6 +81,22 @@ test('completeAnthropicWithTools: 工具调用 → 二轮文本，第二轮带 t
   } finally { restore(); }
 });
 
+test('completeAnthropicWithTools: minimax-coding 带思考档位，思考块原样传回', async () => {
+  const thinking = { type: 'thinking', thinking: '先查', signature: 'sig' };
+  const first = anthropicResp({ toolUses: [{ id: 'toolu_a', name: 'lookup', input: { q: 'x' } }] });
+  first.content.unshift(thinking);
+  const { calls, restore } = mockFetchSequence([{ json: first }, { json: anthropicResp({ text: 'done' }) }]);
+  try {
+    await completeAnthropicWithTools([{ role: 'user', content: 'hi' }], sampleToolDefs, { lookup: async () => 'ok' }, {
+      ...baseConfig(), provider: 'minimax-coding', model: 'MiniMax-M4', thinking_level: 'thinking_disabled',
+    });
+    for (const { body } of calls) assert.deepEqual(body.output_config, { effort: 'low' });
+    const assistant = calls[1].body.messages.find((m) => m.role === 'assistant');
+    assert.deepEqual(assistant.content.map((b) => b.type), ['thinking', 'tool_use']);
+    assert.deepEqual(assistant.content[0], thinking);
+  } finally { restore(); }
+});
+
 test('completeAnthropicWithTools: stop_reason=max_tokens 时最后一个调用不执行', async () => {
   const { calls, restore } = mockFetchSequence([
     {

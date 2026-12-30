@@ -138,6 +138,16 @@ test('minimax-coding 强度档 → adaptive + output_config.effort（M3.1 Flash�
   assert.deepEqual(body.output_config, { effort: 'high' });
 });
 
+test('minimax-coding 必须思考的 M4 / M3.1 Flash 把关闭改为低档，DeepSeek-Flash 可关闭', async () => {
+  for (const model of ['MiniMax-M4', 'MiniMax-M3.1-Flash']) {
+    const body = await captureBody({ ...minimaxConfig, model, thinking_level: 'thinking_disabled' });
+    assert.deepEqual(body.thinking, { type: 'adaptive' });
+    assert.deepEqual(body.output_config, { effort: 'low' });
+  }
+  const deepseek = await captureBody({ ...minimaxConfig, model: 'DeepSeek-Flash', thinking_level: 'thinking_disabled' });
+  assert.deepEqual(deepseek.thinking, { type: 'disabled' });
+});
+
 test('minimax-coding 遗留 budget_* 不再下发 budget_tokens', async () => {
   const body = await captureBody({ ...minimaxConfig, thinking_level: 'budget_high' });
   assert.equal(body.thinking, undefined);

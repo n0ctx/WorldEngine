@@ -27,7 +27,8 @@ export function convertToAnthropicMessages(messages) {
 
     // OpenAI-format tool call → Anthropic tool_use blocks
     if (msg.role === 'assistant' && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
-      const blocks = [];
+      // thinking_blocks：工具循环里服务商返回的思考块，须原样排在最前传回
+      const blocks = [...(msg.thinking_blocks ?? [])];
       const text = typeof msg.content === 'string' ? msg.content : '';
       if (text) blocks.push({ type: 'text', text });
       for (const tc of msg.tool_calls) {

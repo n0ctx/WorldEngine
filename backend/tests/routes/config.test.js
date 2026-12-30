@@ -98,6 +98,8 @@ test('GET /api/config/models 对 coding plan provider 返回静态模型列表',
   assert.equal(res.status, 200);
   const data = await res.json();
 
+  assert.ok(data.models.some((m) => m.id === 'MiniMax-M4'));
+  assert.ok(data.models.some((m) => m.id === 'DeepSeek-Flash'));
   assert.ok(data.models.some((m) => m.id === 'MiniMax-M3'));
   assert.ok(data.models.some((m) => m.id === 'MiniMax-M2.7'));
   assert.ok(data.models.some((m) => m.id === 'MiniMax-M2'));
@@ -178,7 +180,7 @@ test('GET /api/config/models 对 minimax-coding 有 Key 时按 Anthropic 协议�
   globalThis.fetch = async (url, init) => {
     const target = String(url);
     if (target.startsWith('http://127.0.0.1:')) return originalFetch(url, init);
-    if (target === 'https://api.minimax.io/anthropic/v1/models') {
+    if (target === 'https://api.minimax.cn/anthropic/v1/models') {
       sentKey = init?.headers?.['x-api-key'];
       return new Response(JSON.stringify({
         data: [{ id: 'MiniMax-M3', type: 'model' }, { id: 'MiniMax-M2.7', type: 'model' }],

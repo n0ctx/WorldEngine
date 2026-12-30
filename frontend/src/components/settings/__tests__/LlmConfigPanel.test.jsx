@@ -40,6 +40,14 @@ describe('LlmConfigPanel', () => {
     expect(options.map((option) => option.textContent)).toEqual(['自动（模型默认）', '关闭', '低', '高', '超高']);
   });
 
+  it('MiniMax Coding Plan 可填接口地址，M4 的思考下拉不提供关闭', () => {
+    renderPanel({ llm: { provider: 'minimax-coding', model: 'MiniMax-M4', thinking_level: 'effort_low' } });
+    expect(screen.getByPlaceholderText('https://api.minimax.cn/anthropic')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '低' }));
+    const options = within(screen.getByRole('listbox')).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual(['自动（模型默认）', '开启', '低', '中', '高', '超高', '最高']);
+  });
+
   it('不再渲染 Embedding 区块或其测试按钮', async () => {
     renderPanel();
 

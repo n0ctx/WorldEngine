@@ -140,6 +140,12 @@ test('applyThinking: minimax 开启发 adaptive，关闭发 disabled，强度档
   assert.deepEqual(applyThinking('minimax', 'effort_xhigh').body, { thinking: { type: 'adaptive' }, reasoning_effort: 'xhigh' });
 });
 
+test('applyThinking: minimax 的 M4 不能关闭思考，改发低档', () => {
+  const body = {};
+  assert.equal(applyThinkingToOpenAICompatibleBody(body, { provider: 'minimax', model: 'MiniMax-M4', thinking_level: 'thinking_disabled' }), 'enabled');
+  assert.deepEqual(body, { thinking: { type: 'adaptive' }, reasoning_effort: 'low' });
+});
+
 test('applyThinking: qwen 预算档 → enable_thinking + thinking_budget', () => {
   assert.deepEqual(applyThinking('qwen', 'qwen_high'), {
     body: { enable_thinking: true, thinking_budget: THINKING_BUDGET_HIGH },

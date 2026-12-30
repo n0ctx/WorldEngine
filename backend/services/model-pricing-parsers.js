@@ -222,10 +222,11 @@ export function parseGlmPricingMarkdown(text) {
 
 export function parseMiniMaxPricingMarkdown(text) {
   // | **MiniMax-M2.7** | 2.1 | 8.4 | 0.42 | 2.625 |  (CNY/M tokens — 与现有 qwen 解析器同口径,原值直存)
+  // 同页的 DeepSeek-Flash 分高峰 / 空闲两行，取先出现的高峰价
   // M3 无缓存写入列,价格带删除线原价: | **MiniMax-M3**<br />≤ 512k 输入 tokens … | ~~4.20~~ 2.10 | ~~16.80~~ 8.40 | ~~0.84~~ 0.42 |
   // 取删除线后的现价;M3 按输入长度与标准/优先分多行,首行为标准档 ≤512k
   const cell = '(?:~~[0-9.]+~~\\s*)?([0-9.—-]+)';
-  const rowRe = new RegExp(`\\|\\s*\\*{0,2}\\s*(MiniMax-[A-Za-z0-9.-]+)\\s*\\*{0,2}[^|\\n]*\\|\\s*${cell}\\s*\\|\\s*${cell}\\s*\\|\\s*${cell}\\s*\\|(?:\\s*${cell}\\s*\\|)?`, 'g');
+  const rowRe = new RegExp(`\\|\\s*\\*{0,2}\\s*(MiniMax-[A-Za-z0-9.-]+|DeepSeek-Flash)\\s*\\*{0,2}[^|\\n]*\\|\\s*${cell}\\s*\\|\\s*${cell}\\s*\\|\\s*${cell}\\s*\\|(?:\\s*${cell}\\s*\\|)?`, 'g');
   return collectFirstRows(text, rowRe, (match) => {
     const entry = {
       inputPrice: parseFloat(match[2]),

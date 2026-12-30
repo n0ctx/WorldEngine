@@ -37,7 +37,7 @@ export function acceptsSamplingParams(config, thinkingState) {
  * - grok：reasoning_effort: none（关闭，仅 grok-4.3）/ low / medium / high / xhigh
  * - openrouter：reasoning: { effort } 或 reasoning: { enabled }
  * - xiaomi / xiaomi-coding：thinking: { type: enabled | disabled }
- * - minimax：thinking: { type: adaptive | disabled }（disabled 仅 M3 生效，M2.x 忽略，M3.1 Flash 报错）；强度档另加 reasoning_effort（M3.1 Flash）
+ * - minimax：thinking: { type: adaptive | disabled }（disabled 仅 M3、DeepSeek-Flash 生效，M2.x 忽略，M4 与 M3.1 Flash 报错，已改为低档）；强度档另加 reasoning_effort（M4、M3.1 Flash、DeepSeek-Flash）
  * - deepseek / glm / glm-coding：thinking: { type }，强度档另加 reasoning_effort（GLM 仅 5.2 及以上）
  * - kimi：关闭发 thinking: { type: disabled }（K2.6）；强度档发 reasoning_effort（K3）
  * - qwen / siliconflow：enable_thinking + thinking_budget；强度档另加 reasoning_effort（Qwen3.8；硅基流动仅 DeepSeek-V4、GLM-5.2）

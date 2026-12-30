@@ -318,6 +318,8 @@ export const KNOWN_PRICES = new Map([
   ['kimi-for-coding',           { inputPrice: 0, outputPrice: 0 }],
   ['kimi-for-coding-highspeed', { inputPrice: 0, outputPrice: 0 }],
   // MiniMax Coding Plan（按 M Plan / Token Plan 配额计费，无 token 单价）
+  ['MiniMax-M4',            { inputPrice: 0,     outputPrice: 0     }],
+  ['DeepSeek-Flash',        { inputPrice: 0,     outputPrice: 0     }],
   ['MiniMax-M3.1-Flash',    { inputPrice: 0,     outputPrice: 0     }],
   ['MiniMax-M3',            { inputPrice: 0,     outputPrice: 0     }],
   ['MiniMax-M2.7',          { inputPrice: 0,     outputPrice: 0     }],

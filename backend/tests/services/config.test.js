@@ -87,6 +87,13 @@ test('Qwen4 RP 的旧中档在读取与保存时迁为低档，其他 llama.cpp 
   assert.equal(updateConfig({ llm: { thinking_level: 'effort_medium' } }).llm.thinking_level, 'effort_low');
 });
 
+test('MiniMax 选 M4 时「关闭」思考存为低档，M3 与 DeepSeek-Flash 保留关闭', () => {
+  sandbox.writeConfig({ llm: { provider: 'minimax-coding', model: 'MiniMax-M3', thinking_level: 'thinking_disabled' } });
+  assert.equal(getConfig().llm.thinking_level, 'thinking_disabled');
+  assert.equal(updateConfig({ llm: { model: 'DeepSeek-Flash' } }).llm.thinking_level, 'thinking_disabled');
+  assert.equal(updateConfig({ llm: { model: 'MiniMax-M4' } }).llm.thinking_level, 'effort_low');
+});
+
 test('对话和写作的行为配置分别保存', () => {
   fs.rmSync(sandbox.configPath, { force: true });
   updateConfig({

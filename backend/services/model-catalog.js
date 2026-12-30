@@ -116,7 +116,9 @@ function getStaticCodingPlanModels(provider) {
       ].map((id) => ({ id, ...KNOWN_PRICES.get(id) }));
     case 'minimax-coding':
       return [
+        'MiniMax-M4',
         'MiniMax-M3.1-Flash',
+        'DeepSeek-Flash',
         'MiniMax-M3',
         'MiniMax-M2.7',
         'MiniMax-M2.7-highspeed',
