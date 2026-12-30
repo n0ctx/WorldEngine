@@ -74,7 +74,7 @@ const PROVIDER_HINTS = {
     ],
   },
   xiaomi: {
-    summary: '小米 MiMo 官方接口按 OpenAI 兼容方式接入；接口地址留空即用官方地址。',
+    summary: '小米 MiMo 官方接口，按量付费；Token Plan 的 Key（tp- 开头）请选 Xiaomi Coding Plan。',
     links: [
       { label: '查看 MiMo 接口文档', url: 'https://mimo.mi.com/docs/en-US/api/chat/openai-api' },
     ],
@@ -109,13 +109,12 @@ export const NAV_SECTIONS = [
 ];
 
 export const LOCAL_PROVIDERS = ['ollama', 'lmstudio', 'llamacpp'];
-const NEEDS_BASE_URL_PROVIDERS = new Set([...LOCAL_PROVIDERS, 'xiaomi']);
 
+// 只有本地服务要填接口地址；云端服务商的地址由后端按服务商决定
 export const DEFAULT_BASE_URLS = {
   ollama: OLLAMA_DEFAULT_BASE_URL,
   lmstudio: LMSTUDIO_DEFAULT_BASE_URL,
   llamacpp: LLAMACPP_DEFAULT_BASE_URL,
-  xiaomi: 'https://api.xiaomimimo.com/v1',
 };
 
 export const SETTINGS_MODE = { CHAT: 'chat', WRITING: 'writing' };
@@ -124,10 +123,9 @@ export const DIARY_DATE_MODE = { VIRTUAL: 'virtual', REAL: 'real' };
 
 export function getProviderDisplaySettings(provider, model, onThinkingLevelChange) {
   const isLocal = provider && LOCAL_PROVIDERS.includes(provider);
-  const needsBaseUrl = provider && NEEDS_BASE_URL_PROVIDERS.has(provider);
   const providerHint = provider ? (PROVIDER_HINTS[provider] || null) : null;
   // 思考强度档位的单一来源见 shared/thinking-levels.mjs，后端按同一张表校验与拼请求体
   const thinkingOptions = onThinkingLevelChange ? getThinkingOptions(provider, model) : [];
 
-  return { isLocal, needsBaseUrl, providerHint, thinkingOptions };
+  return { isLocal, providerHint, thinkingOptions };
 }

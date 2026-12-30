@@ -28,7 +28,7 @@ function MainLlmProviderSettings({
   const inherit = !!inheritFrom;
   const inheritLabel = inheritFrom?.label ?? '主模型';
   const inheritModel = inheritFrom?.model ?? '';
-  const { isLocal, needsBaseUrl, providerHint, thinkingOptions } =
+  const { isLocal, providerHint, thinkingOptions } =
     getProviderDisplaySettings(config.provider, config.model, onThinkingLevelChange);
 
   async function handleSaveKey() {
@@ -103,7 +103,7 @@ function MainLlmProviderSettings({
         </div>
       )}
 
-      {needsBaseUrl && (
+      {isLocal && (
         <FormGroup label="接口地址" hint="即 Base URL，模型服务的请求地址。" variant="settings">
           <Input
             value={config.base_url || ''}

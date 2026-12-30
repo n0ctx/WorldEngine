@@ -54,6 +54,12 @@ describe('LlmConfigPanel', () => {
     expect(screen.queryByText('接口地址')).not.toBeInTheDocument();
   });
 
+  it('按量付费的小米不要求填接口地址', () => {
+    const llm = { provider: 'xiaomi', model: 'mimo-v2.6-pro' };
+    renderPanel({ llm, auxLlm: llm });
+    expect(screen.queryByText('接口地址')).not.toBeInTheDocument();
+  });
+
   it('不再渲染 Embedding 区块或其测试按钮', async () => {
     renderPanel();
 

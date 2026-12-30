@@ -36,7 +36,7 @@ export default function AuxLlmBlock({ providers, config, onProviderChange, onBas
     }
   }
 
-  const { isLocal, needsBaseUrl, providerHint, thinkingOptions } =
+  const { isLocal, providerHint, thinkingOptions } =
     getProviderDisplaySettings(config.provider, config.model, onThinkingLevelChange);
 
   return (
@@ -90,7 +90,7 @@ export default function AuxLlmBlock({ providers, config, onProviderChange, onBas
         </div>
       )}
 
-      {needsBaseUrl && (
+      {isLocal && (
         <FormGroup label="接口地址" hint="即 Base URL，模型服务的请求地址。" variant="settings">
           <Input
             value={config.base_url || ''}
