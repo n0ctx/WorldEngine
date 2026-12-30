@@ -5,6 +5,7 @@ import DragHandle from '../ui/DragHandle.jsx';
 import { IconPencil, IconTrash } from '../ui/icons.jsx';
 import { createDie, deleteDie, reorderDice, updateDie } from '../../core/api/dice.js';
 import { listPersonaStateFields } from '../../core/api/persona-state-fields.js';
+import { getPersonaStateValues } from '../../core/api/persona-state-values.js';
 import { useDiceStore } from '../../core/state/dice.js';
 import { PROMPT_WARN_CHARS, checkPreset, eventPreset, maxPromptChars } from '../../core/dice/diceRules.js';
 import { log } from '../../core/utils/logger.js';
@@ -46,8 +47,10 @@ export default function DiceSection({ worldId }) {
 
   const reload = useCallback(async () => {
     try {
-      const [items] = await Promise.all([listPersonaStateFields(worldId), load(worldId)]);
-      setFields(items.filter((field) => field.type === 'number'));
+      const [items, values] = await Promise.all([listPersonaStateFields(worldId), getPersonaStateValues(worldId), load(worldId)]);
+      const initial = new Map(values.map((value) => [value.field_key, value.default_value_json]));
+      setFields(items.filter((field) => field.type === 'number')
+        .map((field) => ({ ...field, initial_value: initial.get(field.field_key) ?? field.default_value })));
       setError('');
     } catch (err) {
       setError(err.message || '加载骰子失败');

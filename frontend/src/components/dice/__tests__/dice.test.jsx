@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as api from '../../../core/api/dice.js';
 import { listPersonaStateFields } from '../../../core/api/persona-state-fields.js';
+import { getPersonaStateValues } from '../../../core/api/persona-state-values.js';
 import { takeArmedDice, useDiceStore } from '../../../core/state/dice.js';
 import DiceRecord, { RollButton } from '../DiceRecord.jsx';
 import DiceSection from '../DiceSection.jsx';
@@ -11,6 +12,7 @@ import DiceTray from '../DiceTray.jsx';
 
 vi.mock('../../../core/api/dice.js');
 vi.mock('../../../core/api/persona-state-fields.js');
+vi.mock('../../../core/api/persona-state-values.js');
 
 const die = (patch) => ({ id: 'm1', name: '撬锁', enabled: 1, trigger_mode: 'manual', face_source: 'fixed', faces: 20, field_id: null, bands: [], ...patch });
 const result = (patch) => ({ diceId: 'm1', name: '撬锁', trigger: 'manual', faces: 20, value: 3, band: { min: 1, max: 5 }, prompt: '失败', binding: null, skipped: null, ...patch });
@@ -18,6 +20,7 @@ const result = (patch) => ({ diceId: 'm1', name: '撬锁', trigger: 'manual', fa
 beforeEach(() => {
   useDiceStore.setState({ diceByWorld: {}, armed: [], roll: null });
   listPersonaStateFields.mockResolvedValue([]);
+  getPersonaStateValues.mockResolvedValue([]);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
 
@@ -37,6 +40,16 @@ describe('骰子盘', () => {
     fireEvent.click(item);
     expect(item).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '骰子，已点亮 1 颗' })).toBeInTheDocument();
+  });
+
+  it('换到别的世界时清空点亮的骰子', () => {
+    api.listDice.mockResolvedValue([]);
+    const { rerender } = render(<MemoryRouter><DiceTray worldId="w1" /></MemoryRouter>);
+    act(() => useDiceStore.setState({ armed: ['m1'] }));
+    rerender(<MemoryRouter><DiceTray worldId="w1" /></MemoryRouter>);
+    expect(useDiceStore.getState().armed).toEqual(['m1']);
+    rerender(<MemoryRouter><DiceTray worldId="w2" /></MemoryRouter>);
+    expect(useDiceStore.getState().armed).toEqual([]);
   });
 
   it('发送时取走点亮的骰子；玩家消息没保存成功才还回去', () => {
@@ -110,6 +123,17 @@ describe('骰子配置', () => {
     await waitFor(() => expect(api.createDie).toHaveBeenCalled());
     expect(api.createDie.mock.calls[0][1]).toMatchObject({ face_source: 'fixed', faces: 20, field_id: null, trigger_mode: 'manual' });
     expect(api.createDie.mock.calls[0][1].bands.map((band) => [band.min, band.max])).toEqual([[1, 5], [7, 14], [15, null]]);
+  });
+
+  it('按当前玩家的初始值算面数，不用字段默认值；试掷不会提交表单', async () => {
+    listPersonaStateFields.mockResolvedValue([{ id: 'f', field_key: 'str', label: '力量', type: 'number', default_value: '10' }]);
+    getPersonaStateValues.mockResolvedValue([{ field_key: 'str', default_value_json: '14' }]);
+    api.listDice.mockResolvedValue([]);
+    render(<DiceSection worldId="w" />);
+    await screen.findByText('还没有骰子');
+    fireEvent.click(screen.getByRole('button', { name: '+ 能力判定' }));
+    expect(screen.getByText(/初始值是 14 面/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '试掷' })).toHaveAttribute('type', 'button');
   });
 
   it('绑定的状态被删除时明确提示', async () => {

@@ -12,8 +12,13 @@ async function sendSessionMessage(content, attachments, state) {
   let targetSessionId = state.sessionIdRef.current;
   if (!targetSessionId) {
     if (!state.createSessionOnDemand) return;
-    const newSession = await state.createSessionOnDemand();
-    if (!newSession) return dice.restore();
+    let newSession;
+    try {
+      newSession = await state.createSessionOnDemand();
+    } finally {
+      if (!newSession) dice.restore();
+    }
+    if (!newSession) return;
     state.enterSession(newSession);
     state.sessionListBridge.addSession?.(newSession);
     targetSessionId = newSession.id;

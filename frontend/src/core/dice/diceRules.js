@@ -86,13 +86,16 @@ export function findGaps(bands, faces) {
   return gaps;
 }
 
-/** 每个点数一行；已有区间的提示词按点数带过去 */
+/** 每个点数一行，已有区间的提示词按点数带过去。超出当前面数的部分原样留下：面数跟随状态时，以后还掷得到 */
 export function expandBands(bands, faces) {
-  return Array.from({ length: faces }, (_, i) => {
+  const beyond = bands.filter((band) => band.max === null || band.max > faces)
+    .map(({ min, max, prompt }) => ({ min: String(Math.max(min, faces + 1)), max: max === null ? '' : String(max), prompt }));
+  const points = Array.from({ length: faces }, (_, i) => {
     const point = i + 1;
     const band = bands.find((item) => point >= item.min && (item.max === null || point <= item.max));
     return { min: String(point), max: String(point), prompt: band?.prompt ?? '' };
   });
+  return [...points, ...beyond];
 }
 
 /** 状态字段的初始值换成面数；取不到可用的数时返回 null */
@@ -122,8 +125,8 @@ export function eventPreset() {
     faces: 20,
     field_id: null,
     bands: [
-      { min: 1, max: 1, prompt: '本轮发生一件对{{user}}不利的意外，让局面变得更麻烦。' },
-      { min: 20, max: 20, prompt: '本轮出现一次意料之外的好运，让{{user}}得到实际的好处。' },
+      { min: 1, max: 1, prompt: '本轮发生一件对玩家不利的意外，让局面变得更麻烦。' },
+      { min: 20, max: 20, prompt: '本轮出现一次意料之外的好运，让玩家得到实际的好处。' },
     ],
   };
 }
@@ -137,9 +140,9 @@ export function checkPreset(fieldId = null) {
     faces: 20,
     field_id: fieldId,
     bands: [
-      { min: 1, max: 5, prompt: '{{user}}这次的行动失败，并付出代价。' },
-      { min: 6, max: 14, prompt: '{{user}}这次的行动勉强成功，但留下一个麻烦。' },
-      { min: 15, max: null, prompt: '{{user}}这次的行动干净利落地成功。' },
+      { min: 1, max: 5, prompt: '玩家这次的行动失败，并付出代价。' },
+      { min: 6, max: 14, prompt: '玩家这次的行动勉强成功，但留下一个麻烦。' },
+      { min: 15, max: null, prompt: '玩家这次的行动干净利落地成功。' },
     ],
   };
 }

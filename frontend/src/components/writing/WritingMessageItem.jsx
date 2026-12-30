@@ -33,6 +33,7 @@ function areWritingItemPropsEqual(prev, next) {
     && prev.isStreaming === next.isStreaming
     && prev.showCaret === next.showCaret
     && prev.worldId === next.worldId
+    && prev.persona === next.persona
     && prev.turnChanges === next.turnChanges
     && Boolean(prev.onEditAssistant) === Boolean(next.onEditAssistant);
 }

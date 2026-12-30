@@ -58,6 +58,7 @@ export default function DiceTray({ worldId, disabled }) {
   const rootRef = useRef(null);
   const [open, setOpen] = useState(false);
   const load = useDiceStore((state) => state.load);
+  const enterWorld = useDiceStore((state) => state.enterWorld);
   const armed = useDiceStore((state) => state.armed);
   const dice = useWorldDice(worldId).filter((die) => die.enabled);
   const manual = dice.filter((die) => die.trigger_mode === 'manual');
@@ -66,8 +67,9 @@ export default function DiceTray({ worldId, disabled }) {
   const chars = maxPromptChars(dice);
 
   useEffect(() => {
+    enterWorld(worldId);
     if (worldId) load(worldId).catch((err) => log.warn('dice.load_failed', err));
-  }, [load, worldId]);
+  }, [enterWorld, load, worldId]);
   useClickOutside(rootRef, () => setOpen(false));
   useEscapeKey(() => setOpen(false), open);
 

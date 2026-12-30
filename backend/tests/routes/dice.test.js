@@ -1,6 +1,8 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { buildContinuationMessages } from '../../app/turn/continuation-messages.js';
 import { createRouteTestContext } from '../helpers/http.js';
 import { createTestConfig, waitFor } from '../helpers/test-env.js';
 import {
@@ -298,6 +300,31 @@ test('writing: 空输入的结果记在正文上，续写用这一次而不是�
   assert.match(prompt, new RegExp(`骰子要求 ${reply.dice.results[0].value}`));
   assert.doesNotMatch(prompt, new RegExp(`骰子要求 ${user.dice.results[0].value}`));
 });
+
+test('没有掷骰列的旧故事版本仍能切回', async () => {
+  const { send, read, post, base } = setup('chat');
+  await send();
+  await post('versions/fork', { messageId: read()[0].id });
+  const { versions: [{ id }] } = await (await ctx.request(`${base}/versions`)).json();
+  const data = JSON.parse(gunzipSync(db.prepare('SELECT snapshot FROM story_versions WHERE id = ?').get(id).snapshot));
+  for (const row of data.tables.messages) delete row.dice_rolls;
+  db.prepare('UPDATE story_versions SET snapshot = ? WHERE id = ?').run(gzipSync(JSON.stringify(data)), id);
+  assert.equal((await post('versions/switch', { versionId: id })).status, 200);
+  assert.deepEqual(read().map((row) => row.dice), [null, null]);
+});
+
+for (const mode of ['chat', 'writing']) {
+  test(`${mode}: 预填续写以 AI 回复收尾，骰子结果在它前面的玩家消息里`, async () => {
+    const { addDie, send, session, user } = setup(mode);
+    await addDie({ trigger_mode: 'auto' });
+    await send();
+    const { buildTurnContext } = await import('../../app/turn/build-turn-context.js');
+    const { messages } = await buildTurnContext(mode, session.id, { continuation: true, dice: user().dice });
+    const prefill = buildContinuationMessages(messages, '', { usePrefill: true });
+    assert.equal(prefill.at(-1).role, 'assistant');
+    assert.match(String(prefill.at(-2).content), new RegExp(`骰子要求 ${user().dice.results[0].value}`));
+  });
+}
 
 test('配置接口：校验错误回 400，不存在回 404', async () => {
   const { world, addDie } = setup('chat');

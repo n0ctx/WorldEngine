@@ -70,7 +70,7 @@ function FacesField({ form, set, fields, field, defaultFaces, facesError }) {
   );
 }
 
-/** die：已有骰子或预设；fields：本世界数值类玩家状态。 */
+/** die：已有骰子或预设；fields：本世界数值类玩家状态，initial_value 是当前玩家的初始值（没设置时为字段默认值）。 */
 export default function DieEditor({ die, fields, notice, onSave, onClose }) {
   const [form, setForm] = useState(() => ({ ...die, enabled: Boolean(die.enabled ?? true), faces: String(die.faces) }));
   const [rows, setRows] = useState(() => die.bands.map(toRow));
@@ -82,7 +82,7 @@ export default function DieEditor({ die, fields, notice, onSave, onClose }) {
   const field = fields.find((item) => item.id === form.field_id);
   const fixedFaces = parseFaceNumber(form.faces, MIN_FACES);
   const facesError = fixedFaces ? '' : `填 ${MIN_FACES} 到 ${MAX_FACES} 之间的整数`;
-  const defaultFaces = field ? facesFromDefault(field.default_value) : null;
+  const defaultFaces = field ? facesFromDefault(field.initial_value) : null;
   const faces = fixed ? fixedFaces || null : defaultFaces;
   const { bands, errors } = parseBands(rows);
   const gaps = faces ? findGaps(bands, faces) : [];
@@ -155,7 +155,7 @@ export default function DieEditor({ die, fields, notice, onSave, onClose }) {
             + 加一档
           </Button>
           {faces && faces <= EXPAND_LIMIT && (
-            <Button type="button" variant="text" size="sm" onClick={() => setRows(expandBands(bands, faces).map((row) => ({ ...row, id: ++nextRowId })))}>
+            <Button type="button" variant="text" size="sm" disabled={errors.some(Boolean)} onClick={() => setRows(expandBands(bands, faces).map((row) => ({ ...row, id: ++nextRowId })))}>
               展开成每点一行
             </Button>
           )}

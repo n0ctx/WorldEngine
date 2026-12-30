@@ -57,7 +57,7 @@ async function ensureFrontendServer(backendPort) {
   if (frontendServer) return frontendBaseUrl;
   const frontendPort = await getFreePort();
   frontendBaseUrl = `http://127.0.0.1:${frontendPort}`;
-  const frontendRoot = path.resolve(process.cwd(), 'frontend');
+  const frontendRoot = path.resolve(import.meta.dirname, '../../../frontend');
   process.env.VITE_BACKEND_URL = `http://127.0.0.1:${backendPort}`;
   const { createServer: createViteServer } = await import('vite');
   frontendServer = await createViteServer({
@@ -113,7 +113,7 @@ test('Playwright: 写作页可以 generate 后 continue，消息与流式结果�
     await page.getByText('写作测试消息').waitFor({ timeout: 10000 });
     await page.getByText('首段内容').waitFor({ timeout: 10000 });
 
-    await page.getByTitle('续写上一条 AI 回复').click();
+    await page.getByTitle('续写故事或回复最后一条消息').click();
     await page.getByText(/首段内容\s+续写片段/).waitFor({ timeout: 10000 });
 
     const session = sandbox.db.prepare(

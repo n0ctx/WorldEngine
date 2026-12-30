@@ -25,9 +25,11 @@ describe('区间规则', () => {
     expect(findGaps([], 2)).toEqual([{ min: 1, max: 2 }]);
   });
 
-  it('展开后每个点数保留原区间的提示词', () => {
-    expect(expandBands([{ min: 1, max: 2, prompt: '甲' }, { min: 4, max: null, prompt: '乙' }], 5).map((r) => r.prompt))
-      .toEqual(['甲', '甲', '', '乙', '乙']);
+  it('展开后每个点数保留原区间的提示词，超出面数的档位不丢', () => {
+    const rows = expandBands([{ min: 1, max: 2, prompt: '甲' }, { min: 4, max: 8, prompt: '乙' }, { min: 9, max: null, prompt: '丙' }], 5);
+    expect(rows.map((r) => r.prompt)).toEqual(['甲', '甲', '', '乙', '乙', '乙', '丙']);
+    expect(rows.slice(5).map((r) => [r.min, r.max])).toEqual([['6', '8'], ['9', '']]);
+    expect(parseBands(rows).errors.every((error) => !error)).toBe(true);
   });
 
   it('初始值换算面数', () => {
