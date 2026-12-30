@@ -17,7 +17,6 @@ import { recoverImport } from './services/import-export-storage.js';
     || '';
   if (proxyUrl) applyProxy(proxyUrl);
 }
-import './services/cleanup-registrations.js';
 import db from './db/index.js';
 import { initSchema } from './db/schema.js';
 import { loadUserHooks } from './utils/hook-loader.js';

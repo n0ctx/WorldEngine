@@ -188,3 +188,8 @@ export function touchSession(id) {
 export function deleteSession(id) {
   return db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
 }
+
+// 兼容已有 persona_id 列但未建立级联约束的库。
+export function deleteWritingSessionsByPersonaId(personaId) {
+  return db.prepare("DELETE FROM sessions WHERE persona_id = ? AND mode = 'writing'").run(personaId);
+}

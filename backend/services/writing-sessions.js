@@ -4,9 +4,7 @@ import {
   getWritingSessionById as dbGetWritingSessionById,
 } from '../db/queries/writing-sessions.js';
 import { upsertChapterTitle } from '../db/queries/chapter-titles.js';
-import { deleteSession as dbDeleteSession } from '../db/queries/sessions.js';
-import { getMessageIdsBySessionId } from '../db/queries/messages.js';
-import { runOnDelete } from '../utils/cleanup-hooks.js';
+import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
 import { getConfig } from './config.js';
 import { resolveBaseEntities } from '../memory/state-update-context.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
@@ -35,12 +33,13 @@ export function createWritingSession(worldId) {
   const config = getConfig();
   const diaryWriting = config.diary?.writing;
   const diary_date_mode = diaryWriting?.enabled ? (diaryWriting.date_mode ?? 'virtual') : null;
-  const personaId = resolveActivePersonaId(worldId);
-  const session = dbCreateWritingSession(worldId, { diary_date_mode, persona_id: personaId });
-  // 开局就建好玩家实体并带入人设的档案初始值，不等第一轮状态整理
-  resolveBaseEntities({ session, worldId, sessionId: session.id, round: 0, characters: [], isWriting: true });
-  log.info(`writing_session.create  ${formatMeta({ sessionId: session.id, worldId, personaId })}`);
-  return session;
+  return withSessionStateTransaction(() => {
+    const personaId = resolveActivePersonaId(worldId);
+    const session = dbCreateWritingSession(worldId, { diary_date_mode, persona_id: personaId });
+    resolveBaseEntities({ session, worldId, sessionId: session.id, round: 0, characters: [], isWriting: true });
+    log.info(`writing_session.create  ${formatMeta({ sessionId: session.id, worldId, personaId })}`);
+    return session;
+  });
 }
 
 export function getActiveWritingSessionsByWorldId(worldId) {
@@ -53,20 +52,7 @@ export function getWritingSessionById(id) {
   return dbGetWritingSessionById(id);
 }
 
-/**
- * 写作会话的删除比 chat 多一步逐条 message 清理回调：
- * services/personas.js 删 persona 时依赖这条级联语义，不能退化成 sessions.deleteSession。
- */
-export async function deleteWritingSession(id) {
-  const ids = getMessageIdsBySessionId(id);
-  for (const mid of ids) {
-    await runOnDelete('message', mid);
-  }
-  await runOnDelete('session', id);
-  const result = dbDeleteSession(id);
-  log.info(`writing_session.delete  ${formatMeta({ sessionId: id, messages: ids.length })}`);
-  return result;
-}
+export { deleteSession as deleteWritingSession } from './sessions.js';
 
 /** 用户手动改章节标题：去掉首尾空白、最多 20 字，标记为非自动生成 */
 export function renameChapterTitle(sessionId, chapterIndex, title) {
@@ -80,6 +66,5 @@ export {
   touchSession as touchWritingSession,
   createMessage,
   getMessagesBySessionId,
-  cleanupMessagesFrom,
   deleteMessagesAfter,
 } from './sessions.js';

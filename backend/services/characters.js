@@ -2,10 +2,12 @@ import {
   createCharacter as dbCreateCharacter,
   getCharacterById as dbGetCharacterById,
   getCharactersByWorldId as dbGetCharactersByWorldId,
+  getSessionIdsByCharacterId,
   updateCharacter as dbUpdateCharacter,
   deleteCharacter as dbDeleteCharacter,
   reorderCharacters as dbReorderCharacters,
 } from '../db/queries/characters.js';
+import { commitDeletion } from './cleanup-registrations.js';
 import { runOnDelete } from '../utils/cleanup-hooks.js';
 import { updateWithAvatarCleanup } from '../utils/file-cleanup.js';
 import { getCharacterStateFieldsByWorldId } from '../db/queries/character-state-fields.js';
@@ -53,8 +55,11 @@ export async function updateCharacter(id, patch) {
 
 export async function deleteCharacter(id) {
   const existing = dbGetCharacterById(id);
-  await runOnDelete('character', id);
-  const result = dbDeleteCharacter(id);
+  const result = await commitDeletion(
+    () => ({ sessions: new Set(getSessionIdsByCharacterId(id)), avatar: existing?.avatar_path }),
+    () => dbDeleteCharacter(id),
+  );
+  if (result.changes) await runOnDelete('character', id);
   log.info(`character.delete  ${formatMeta({ characterId: id, worldId: existing?.world_id, name: existing?.name })}`);
   return result;
 }

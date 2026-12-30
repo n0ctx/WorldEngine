@@ -24,6 +24,7 @@ import {
   getMessageIdsAfter,
   getMessageIdsBySessionId,
 } from '../db/queries/messages.js';
+import { commitDeletion } from './cleanup-registrations.js';
 import { runOnDelete } from '../utils/cleanup-hooks.js';
 
 import { getCharacterById } from '../db/queries/characters.js';
@@ -99,8 +100,8 @@ export function touchSession(id) {
 }
 
 export async function deleteSession(id) {
-  await runOnDelete('session', id);
-  const result = dbDeleteSession(id);
+  const result = await commitDeletion(() => ({ sessions: new Set([id]) }), () => dbDeleteSession(id));
+  if (result.changes) await runOnDelete('session', id);
   log.info(`session.delete  ${formatMeta({ sessionId: id })}`);
   return result;
 }
@@ -124,16 +125,12 @@ export function getMessagesBySessionId(sessionId, limit, offset) {
   return dbGetMessagesBySessionId(sessionId, limit, offset);
 }
 
-/**
- * 截断消息前清理将被删除消息的附件等外部资源：messageId 之后的消息，inclusive 时连同它本身。
- * 下面三个截断函数只删数据库行，由会话回滚放进同一事务执行，调用前须先清理。
- */
-export async function cleanupMessagesFrom(messageId, { inclusive = false } = {}) {
-  const ids = getMessageIdsAfter(messageId);
-  if (inclusive) ids.unshift(messageId);
-  for (const mid of ids) {
-    await runOnDelete('message', mid);
-  }
+// 调用方只提供同步的数据库回滚操作，不负责文件或恢复任务的生命周期。
+export function commitMessageDeletion(sessionId, fromId, change) {
+  return commitDeletion(() => {
+    const ids = fromId ? [fromId, ...getMessageIdsAfter(fromId)] : getMessageIdsBySessionId(sessionId);
+    return { sessions: new Set([sessionId]), messages: new Set(ids) };
+  }, change);
 }
 
 /**
@@ -159,12 +156,6 @@ export function deleteMessagesAfter(messageId) {
 }
 
 export async function deleteAllMessagesBySessionId(sessionId) {
-  const ids = getMessageIdsBySessionId(sessionId);
-  for (const mid of ids) {
-    await runOnDelete('message', mid);
-  }
-  const result = dbDeleteAllMessagesBySessionId(sessionId);
-  log.info(`message.delete_all  ${formatMeta({ sessionId, count: ids.length })}`);
-  return result;
+  return commitMessageDeletion(sessionId, null, () => dbDeleteAllMessagesBySessionId(sessionId));
 }
 

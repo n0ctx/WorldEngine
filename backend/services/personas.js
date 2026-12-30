@@ -8,12 +8,11 @@ import {
   setActivePersona,
   upsertPersona,
   reorderPersonas as dbReorderPersonas,
-  countPersonasByWorldId,
 } from '../db/queries/personas.js';
-import { getWritingSessionIdsByPersonaId } from '../db/queries/sessions.js';
-import { unlinkUploadFile, updateWithAvatarCleanup } from '../utils/file-cleanup.js';
+import { getWritingSessionIdsByPersonaId, deleteWritingSessionsByPersonaId } from '../db/queries/sessions.js';
+import { updateWithAvatarCleanup } from '../utils/file-cleanup.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
-import { deleteWritingSession } from './writing-sessions.js';
+import { commitDeletion } from './cleanup-registrations.js';
 
 const log = createLogger('svc', 'green');
 
@@ -57,32 +56,21 @@ export async function updatePersona(worldId, patch) {
   return updatePersonaByIdService(persona.id, patch);
 }
 
-/**
- * 删除 persona（不能删最后一张）。
- *
- * 写作 session 与 persona 强绑定：删 persona 前先逐条 deleteWritingSession，
- * 让 cleanup-hooks（长期记忆/日记目录/附件等磁盘资源）正常触发。
- * 之后 DB 层 ON DELETE CASCADE 不会再有 session 行需要级联。
- */
+// 最后一张卡的检查、选择状态和全部写作会话在同一事务中提交。
 export async function deletePersonaService(id) {
   const persona = getPersonaById(id);
   if (!persona) throw new Error('玩家卡不存在');
-  const oldAvatarPath = persona.avatar_path;
-
-  // "至少保留一张"检查必须在删 session 之前执行，否则一旦失败 session 已被永久清空。
-  // 复用 deletePersonaById 的同一条件，保持单一来源。
-  if (countPersonasByWorldId(persona.world_id) <= 1) throw new Error('至少需要保留一张玩家卡');
-
-  const sessionRows = getWritingSessionIdsByPersonaId(id);
-  for (const row of sessionRows) {
-    await deleteWritingSession(row.id);
-  }
-
-  deletePersonaById(id);
-  if (oldAvatarPath) {
-    await unlinkUploadFile(oldAvatarPath).catch(() => {});
-  }
-  log.info(`persona.delete  ${formatMeta({ personaId: id, worldId: persona.world_id, name: persona.name, writingSessions: sessionRows.length })}`);
+  await commitDeletion(
+    () => ({
+      sessions: new Set(getWritingSessionIdsByPersonaId(id).map(row => row.id)),
+      avatar: persona.avatar_path,
+    }),
+    () => {
+      deleteWritingSessionsByPersonaId(id);
+      deletePersonaById(id);
+    },
+  );
+  log.info(`persona.delete  ${formatMeta({ personaId: id, worldId: persona.world_id, name: persona.name })}`);
 }
 
 /** 设置激活 persona */

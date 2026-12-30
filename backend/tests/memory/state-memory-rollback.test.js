@@ -127,7 +127,7 @@ test('删除消息后只由被删轮次产生的实体和关系消失，更早�
     stateRollback: { captureFullSnapshot },
     rollbackSessionModule: { rollbackSession },
     modes: { getModeForSession },
-    sessionsService: { cleanupMessagesFrom, deleteMessage, deleteMessagesAfter },
+    sessionsService: { deleteMessage, deleteMessagesAfter },
   } = await loadDeps();
 
   const world = insertWorld(sandbox.db, { name: '删除消息-世界' });
@@ -167,7 +167,7 @@ test('删除消息后只由被删轮次产生的实体和关系消失，更早�
 
   // 删除第 2 轮的用户消息：删除该消息及之后全部内容（等同 DELETE /messages/:id 路由行为）
   await rollbackSession(getModeForSession(session.id), session.id, {
-    cleanup: () => cleanupMessagesFrom(user2.id, { inclusive: true }),
+    fromId: user2.id,
     truncate: () => {
       deleteMessagesAfter(user2.id);
       deleteMessage(user2.id);

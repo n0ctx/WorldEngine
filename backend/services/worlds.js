@@ -6,7 +6,7 @@ import {
   deleteWorld as dbDeleteWorld,
   reorderWorlds as dbReorderWorlds,
 } from '../db/queries/worlds.js';
-import { prepareWorldCleanup } from './cleanup-registrations.js';
+import { commitDeletion } from './cleanup-registrations.js';
 import { runOnDelete } from '../utils/cleanup-hooks.js';
 import {
   getWorldStateFieldsByWorldId,
@@ -14,7 +14,7 @@ import {
 } from '../db/queries/world-state-fields.js';
 import { upsertWorldStateValue } from '../db/queries/world-state-values.js';
 import { upsertPersona } from '../db/queries/personas.js';
-import { getAllWorldSessionIds } from '../db/queries/characters.js';
+import { getAllWorldSessionIds, getSessionIdsByWorldId } from '../db/queries/characters.js';
 import { deleteDailyEntriesBySessionIds } from '../db/queries/daily-entries.js';
 import { deleteDiaryDir } from '../memory/diary-generator.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
@@ -79,12 +79,11 @@ export function reorderWorlds(items) {
 
 export async function deleteWorld(id) {
   const existing = dbGetWorldById(id);
-  const cleanup = existing && prepareWorldCleanup(id);
-  const result = dbDeleteWorld(id);
-  if (result.changes) {
-    await cleanup();
-    await runOnDelete('world', id);
-  }
+  const result = await commitDeletion(
+    () => ({ sessions: new Set(getSessionIdsByWorldId(id)), worldId: id }),
+    () => dbDeleteWorld(id),
+  );
+  if (result.changes) await runOnDelete('world', id);
   log.info(`world.delete  ${formatMeta({ worldId: id, name: existing?.name })}`);
   return result;
 }

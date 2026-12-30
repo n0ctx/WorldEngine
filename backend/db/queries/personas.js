@@ -53,7 +53,7 @@ export function getActivePersonaIdByWorldId(worldId) {
 /**
  * 统计某世界下的 persona 数量。
  */
-export function countPersonasByWorldId(worldId) {
+function countPersonasByWorldId(worldId) {
   return db.prepare('SELECT COUNT(*) AS c FROM personas WHERE world_id = ?').get(worldId).c;
 }
 

@@ -1,53 +1,15 @@
-// server.js 启动时注册删除钩子。世界的文件清单需在级联删除前读取，删除成功后才执行。
 import fs from 'node:fs';
 import path from 'node:path';
-import { registerOnDelete } from '../utils/cleanup-hooks.js';
 import { createLogger } from '../utils/logger.js';
 import { DATA_ROOT, UPLOADS_DIR } from '../utils/data-dir.js';
-import { unlinkUploadFile, unlinkUploadFiles } from '../utils/file-cleanup.js';
+import { unlinkUploadFile } from '../utils/file-cleanup.js';
 import { deleteDiaryDir } from '../memory/diary-generator.js';
-import {
-  getAttachmentsByMessageId,
-  getAttachmentsBySessionId,
-  getAttachmentsByCharacterId,
-  listAttachmentReferences,
-} from '../db/queries/messages.js';
-import {
-  getCharacterById,
-  getSessionIdsByCharacterId,
-  getSessionIdsByWorldId,
-} from '../db/queries/characters.js';
+import { listAttachmentReferences } from '../db/queries/messages.js';
 import { listVersionAttachmentReferences } from '../db/queries/story-versions.js';
 import { listWorldImageReferences } from '../db/queries/worlds.js';
-
-registerOnDelete('message', async (mid) => {
-  const files = getAttachmentsByMessageId(mid);
-  if (!files.length) return;
-  const archived = new Set(listVersionAttachmentReferences().map(r => fileKey(r.file)));
-  await unlinkUploadFiles(files.filter(file => !archived.has(fileKey(file))));
-});
-
-registerOnDelete('session', async (sid) => {
-  await unlinkUploadFiles(getAttachmentsBySessionId(sid));
-  await cleanupVersions(new Set([sid]));
-});
-
-registerOnDelete('character', async (cid) => {
-  await unlinkUploadFiles(getAttachmentsByCharacterId(cid));
-  await cleanupVersions(new Set(getSessionIdsByCharacterId(cid)));
-});
-
-registerOnDelete('character', async (cid) => {
-  const ch = getCharacterById(cid);
-  await unlinkUploadFile(ch?.avatar_path);
-});
-
-registerOnDelete('session', async (sid) => {
-  deleteDiaryDir(sid);
-});
-registerOnDelete('character', async (cid) => {
-  for (const sid of getSessionIdsByCharacterId(cid)) deleteDiaryDir(sid);
-});
+import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
+import { deleteSessionStreamTasks } from '../db/queries/session-stream-tasks.js';
+import { clearStoryStream } from './session-stream-task-store.js';
 
 const log = createLogger('cleanup');
 const SAFE_ID = /^[\w-]+$/;
@@ -88,40 +50,61 @@ function isRegularUpload(file) {
   return isRealDirectory(path.dirname(absolute)) && fileInfo(absolute)?.isFile();
 }
 
-async function cleanupVersions(ids) {
-  const archived = listVersionAttachmentReferences();
-  const keep = new Set(archived.filter(r => !ids.has(r.sessionId)).map(r => fileKey(r.file)));
-  for (const ref of archived) {
-    if (ids.has(ref.sessionId) && ownsAttachment(ref) && !keep.has(fileKey(ref.file)) && isRegularUpload(ref.file)) {
-      await unlinkUploadFile(ref.file);
+function* attachments() {
+  yield* listAttachmentReferences();
+  yield* listVersionAttachmentReferences();
+}
+
+function collectFiles({ sessions, worldId, avatar, messages }) {
+  const owned = new Set();
+  if (worldId) {
+    for (const image of listWorldImageReferences()) {
+      if (image.world_id === worldId && ownsImage(image)) owned.add(image.file);
     }
+  }
+  // 旧头像不一定按卡片 ID 命名。
+  if (typeof avatar === 'string' && /^avatars\/[\w.-]+\.[\w+-]+$/.test(avatar)) owned.add(avatar);
+  for (const ref of attachments()) {
+    if ((messages ? messages.has(ref.id) : sessions.has(ref.sessionId)) && ownsAttachment(ref)) owned.add(ref.file);
+  }
+  return owned;
+}
+
+// 以提交后仍存活的引用为准。跨会话共享及仅在旧版本中出现的附件同样保留。
+async function releaseFiles(files) {
+  if (!files.size || !isRealDirectory(UPLOADS_DIR)) return;
+  const live = new Set();
+  for (const { file } of attachments()) live.add(fileKey(file));
+  for (const { file } of listWorldImageReferences()) {
+    if (typeof file === 'string') live.add(fileKey(file));
+  }
+  await Promise.all([...files].filter(file => !live.has(fileKey(file)) && isRegularUpload(file)).map(unlinkUploadFile));
+}
+
+function releaseDiaries(sessions) {
+  const daily = path.join(DATA_ROOT, 'daily');
+  if (!isRealDirectory(daily)) return;
+  for (const id of sessions) {
+    if (SAFE_ID.test(id) && isRealDirectory(path.join(daily, id))) deleteDiaryDir(id);
   }
 }
 
-export function prepareWorldCleanup(worldId) {
-  const sessions = new Set(getSessionIdsByWorldId(worldId));
-  const owned = new Set();
-  const shared = new Set();
-  for (const image of listWorldImageReferences()) {
-    if (image.world_id !== worldId) {
-      if (typeof image.file === 'string') shared.add(fileKey(image.file));
-    } else if (ownsImage(image)) owned.add(image.file);
+// 范围、候选资源及数据库变更在同一同步事务中确定。截断消息不删除整个日记目录。
+export async function commitDeletion(resolveScope, change) {
+  const { scope, files, result } = withSessionStateTransaction(() => {
+    const scope = resolveScope();
+    const files = collectFiles(scope);
+    deleteSessionStreamTasks([...scope.sessions]);
+    const result = change(scope);
+    return { scope, files, result };
+  });
+  for (const id of scope.sessions) clearStoryStream(id);
+  try {
+    if (!scope.messages) releaseDiaries(scope.sessions);
+    await releaseFiles(files);
+  } catch (error) {
+    // 已提交的删除不能因孤立文件清理失败而被报告为可重试。
+    log.warn(`delete.cleanup  ${error.message}`);
   }
-  for (const attachment of [...listAttachmentReferences(), ...listVersionAttachmentReferences()]) {
-    if (!sessions.has(attachment.sessionId)) shared.add(fileKey(attachment.file));
-    else if (ownsAttachment(attachment)) owned.add(attachment.file);
-  }
-
-  return async () => {
-    const daily = path.join(DATA_ROOT, 'daily');
-    if (isRealDirectory(daily)) {
-      for (const id of sessions) {
-        if (SAFE_ID.test(id) && isRealDirectory(path.join(daily, id))) deleteDiaryDir(id);
-      }
-    }
-    if (!isRealDirectory(UPLOADS_DIR)) return;
-    for (const file of owned) {
-      if (!shared.has(fileKey(file)) && isRegularUpload(file)) await unlinkUploadFile(file);
-    }
-  };
+  return result;
 }

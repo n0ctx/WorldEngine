@@ -25,7 +25,7 @@ const log = createLogger('chat-post');
 
 // ── 进行中的流式请求 ──
 // Map<sessionId, AbortController>
-export const activeStreams = new Map();
+export { activeStreams } from './session-stream-task-store.js';
 
 // ── MIME → 扩展名 ──
 const MIME_EXT = {

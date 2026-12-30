@@ -82,8 +82,10 @@ export function deleteDailyEntriesAfterRound(sessionId, roundIndex) {
  * @param {string[]} sessionIds
  */
 export function deleteDailyEntriesBySessionIds(sessionIds) {
-  purgeVersionDiaries(sessionIds);
-  if (sessionIds.length === 0) return;
-  const placeholders = sessionIds.map(() => '?').join(', ');
-  db.prepare(`DELETE FROM daily_entries WHERE session_id IN (${placeholders})`).run(...sessionIds);
+  if (!sessionIds.length) return;
+  db.transaction(() => {
+    purgeVersionDiaries(sessionIds);
+    db.prepare('DELETE FROM daily_entries WHERE session_id IN (SELECT value FROM json_each(?))')
+      .run(JSON.stringify(sessionIds));
+  })();
 }

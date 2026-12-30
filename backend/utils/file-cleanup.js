@@ -3,7 +3,6 @@
  *
  * 对外暴露：
  *   unlinkUploadFile(relativePath) → Promise<void>
- *   unlinkUploadFiles(relativePaths) → Promise<void>
  *   updateWithAvatarCleanup(patch, readAvatarPath, update) → Promise<更新结果>
  *
  * - relativePath 为 null / 空 → 直接 return（静默）
@@ -32,18 +31,6 @@ export async function unlinkUploadFile(relativePath) {
   } catch (err) {
     if (err.code === 'ENOENT') return; // 文件已不存在，静默
     log.warn(`UNLINK FAIL  ${formatMeta({ path: relativePath, error: err.message })}`);
-  }
-}
-
-/**
- * 批量删除上传文件（串行，便于日志可读）
- *
- * @param {string[]|null|undefined} relativePaths
- */
-export async function unlinkUploadFiles(relativePaths) {
-  if (!relativePaths || relativePaths.length === 0) return;
-  for (const p of relativePaths) {
-    await unlinkUploadFile(p);
   }
 }
 

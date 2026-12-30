@@ -98,7 +98,12 @@ function writeSse(res, payload) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
 }
 
+// 流式请求和恢复快照共用会话生命周期。
+export const activeStreams = new Map();
+
 export function clearStoryStream(sessionId) {
+  activeStreams.get(sessionId)?.abort();
+  activeStreams.delete(sessionId);
   cancelProgressFlush(sessionId);
   tasks.delete(sessionId);
   closeSessionStreamSse(sessionId);

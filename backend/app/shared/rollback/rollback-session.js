@@ -1,4 +1,5 @@
-import { trimFutureMetadata } from '../../../services/story-versions.js';
+import { commitMessageDeletion } from '../../../services/sessions.js';
+import { releaseDiaryFiles, trimFutureMetadata } from '../../../services/story-versions.js';
 import { deleteDailyEntriesAfterRound, getDailyEntriesAfterRound } from '../../../db/queries/daily-entries.js';
 import {
   deleteTurnRecordsAfterRound,
@@ -11,7 +12,6 @@ import { clearPending, waitForQueueIdle } from '../../../utils/async-queue.js';
 import { ALL_MESSAGES_LIMIT } from '../../../utils/constants.js';
 import { formatMeta } from '../../../utils/logger.js';
 import { restoreStateFromSnapshot } from '../../../memory/state-rollback.js';
-import { deleteDiaryFile } from '../../../memory/diary-generator.js';
 
 /**
  * 回滚一个会话：等队列空闲后截断消息，再按剩余轮次截断轮次记录与压缩块，
@@ -20,30 +20,29 @@ import { deleteDiaryFile } from '../../../memory/diary-generator.js';
  * 压缩视图因此与「只剩这些轮次时」完全一致，被撤销的剧情不会经由摘要留在上下文里。
  *
  * 截断消息与各项回滚在同一事务里，任何一步出错都整体撤销，消息与状态不会停在半途；
- * 附件这类外部资源在事务前由 cleanup 清理，日记文件在事务提交后再删。
+ * 附件和日记文件仅在事务提交后清理。
  *
  * 模式差异只剩「世界与角色怎么解析」，由 mode.resolveScope 吃掉。
  *
- * @param {{ cleanup?: () => Promise<void>, truncate?: () => void }} truncation - cleanup 清理将被删除消息的
- *   外部资源；truncate 只删改数据库行，必须同步。不截断消息时传空对象。
+ * @param {{ fromId?: string, truncate?: () => void }} truncation - fromId 指定要删除的首条消息；
+ *   truncate 只删改数据库行，必须同步。不截断消息时传空对象。
  * @param {{ redoLatestRound?: boolean }} [opts] - redoLatestRound 为 true 时，末尾即使是 AI 回复
  *   也把最后一轮算作待重做（续写、编辑最后一条 AI 回复要重做该轮）。
  */
-export async function rollbackSession(mode, sessionId, { cleanup, truncate }, { redoLatestRound = false } = {}) {
+export async function rollbackSession(mode, sessionId, { fromId, truncate }, { redoLatestRound = false } = {}) {
   const log = mode.log;
   const sid = sessionId.slice(0, 8);
 
   await waitForQueueIdle(sessionId);
-  await cleanup?.();
-
-  const { stateRolledBack, diaryDates } = rewindStory(mode, sessionId, { truncate, redoLatestRound });
+  const rewind = () => rewindStory(mode, sessionId, { truncate, redoLatestRound });
+  const { stateRolledBack, diaryDates } = fromId
+    ? await commitMessageDeletion(sessionId, fromId, rewind)
+    : rewind();
 
   clearPending(sessionId, 4);
   log.info(`QUEUE CLEAR  ${formatMeta({ session: sid, threshold: 4 })}`);
 
-  for (const date of diaryDates) {
-    deleteDiaryFile(sessionId, date);
-  }
+  releaseDiaryFiles(sessionId, diaryDates);
 
   return { stateRolledBack };
 }

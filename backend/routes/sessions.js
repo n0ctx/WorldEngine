@@ -11,7 +11,6 @@ import {
   getMessagesBySessionId,
   createMessage,
   getMessageById,
-  cleanupMessagesFrom,
   updateMessageAndDeleteAfter,
   deleteMessage,
   deleteMessagesAfter,
@@ -92,13 +91,13 @@ router.delete('/sessions/:id', async (req, res) => {
 });
 
 // PUT /api/sessions/:id/title — 修改会话标题
-router.put('/sessions/:id/title', (req, res) => {
+router.put('/sessions/:id/title', storyWriter((req, res) => {
   const session = getSessionById(req.params.id);
   if (!assertExists(res, session, '会话不存在')) return;
   const { title } = req.body;
   const updated = updateSessionTitle(req.params.id, title ?? null);
   res.json(updated);
-});
+}, { identify: req => req.params.id, manual: true }));
 
 // POST /api/sessions/:id/messages — 创建消息
 router.post('/sessions/:id/messages', storyWriter((req, res) => {
@@ -145,7 +144,7 @@ router.delete('/sessions/:sessionId/messages/:messageId', storyWriter(async (req
   }
 
   await rollbackSession(getModeForSession(sessionId), sessionId, {
-    cleanup: () => cleanupMessagesFrom(messageId, { inclusive: true }),
+    fromId: messageId,
     truncate: () => {
       deleteMessagesAfter(messageId);
       deleteMessage(messageId);

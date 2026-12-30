@@ -47,10 +47,15 @@ export function commitStory(sessionId, { label, reason, switching = false, strea
   });
   if (!streaming) clearStoryStream(sessionId);
   // 版本化后的正文以数据库为准；旧文件不能暴露给其它版本。
-  for (const { date_str: date } of entries) {
-    if (/^[\w-]+$/.test(sessionId) && /^[\d-]+$/.test(date)) deleteDiaryFile(sessionId, date);
-  }
+  releaseDiaryFiles(sessionId, entries.map(entry => entry.date_str));
   return result;
+}
+
+export function releaseDiaryFiles(sessionId, dates) {
+  if (!/^[\w-]+$/.test(sessionId)) return;
+  for (const date of dates) {
+    if (/^[\d-]+$/.test(date)) deleteDiaryFile(sessionId, date);
+  }
 }
 
 export function switchStory(sessionId, versionId) {
