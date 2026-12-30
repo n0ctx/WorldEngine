@@ -107,7 +107,7 @@ function defineTool(name, description, properties, required, run, describe) {
 }
 
 const DESIGN_SCHEMA = {
-  ...Object.fromEntries(['基调', '不要', '乐趣', '玩家做什么', '人物', '核心状态'].map((item) => [item, { type: 'string' }])),
+  ...Object.fromEntries(['基调', '不要', '乐趣', '玩家做什么', '眼前的事', '人物', '招牌玩法', '往后', '核心状态'].map((item) => [item, { type: 'string' }])),
   共同事实: { type: 'array', items: { type: 'string' } },
 };
 const label = (data) => data?.name ?? data?.title ?? data?.label ?? '';
