@@ -202,9 +202,13 @@ export function createApp() {
   return app;
 }
 
-export function startServer({ host = HOST, port = PORT } = {}) {
-  const app = createApp();
-  const srv = app.listen(port, host, () => {
+export function startServer({ host = HOST, port = PORT, portWaitMs = PORT_WAIT_MS } = {}) {
+  // 不把回调传给 app.listen：Express 5 监听失败时也会调用它，会掩盖真正的错误
+  const srv = createApp().listen(port, host);
+  const deadline = Date.now() + portWaitMs;
+  let retryTimer = null;
+
+  srv.on('listening', () => {
     const actualPort = srv.address().port;
     // 向父进程（Electron）广播实际端口，不受日志级别过滤影响
     console.log(`SERVER_READY:${actualPort}`);
@@ -212,9 +216,23 @@ export function startServer({ host = HOST, port = PORT } = {}) {
     serverLog.info(`WorldEngine backend running on http://${host}:${actualPort}  日志级别: ${level}`);
     logBootBanner({ dataDir: DATA_ROOT });
   });
+  srv.on('close', () => clearTimeout(retryTimer));
+  srv.on('error', (err) => {
+    if (err.code !== 'EADDRINUSE') throw err;
+    // node --watch 下启动失败后要等文件变化才会重启，所以端口被短暂占用时在这里等它释放
+    if (Date.now() < deadline) {
+      if (!retryTimer) console.error(`端口 ${port} 被占用，等待释放…`);
+      retryTimer = setTimeout(() => srv.listen(port, host), PORT_RETRY_MS);
+      return;
+    }
+    console.error(`端口 ${port} 仍被其他进程占用，后端无法启动。请关闭占用它的进程后重试。`);
+    process.exit(1);
+  });
   return srv;
 }
 
+const PORT_WAIT_MS = 15_000;
+const PORT_RETRY_MS = 300;
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = process.env.PORT || 3000;
 const isMainModule = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
