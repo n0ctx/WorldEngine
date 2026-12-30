@@ -116,7 +116,7 @@ test('人物网：谁的人设都没提到别的角色、几个角色初始态�
   assert.match(receipt, /几个角色的「信任」初始值都一样/);
   const fixed = await ws.updateMany([
     { ref: refOf(receipt, 'persona'), data: { system_prompt: '瞒着范沛放走了乐竹。' } },
-    { ref: refOf(receipt, 'character'), data: { system_prompt: '秦吏，还在找乐竹。', state: { 信任: -20 } } },
+    { ref: refOf(receipt, 'character'), data: { system_prompt: '秦吏，还在找乐竹。', state: { 信任: 20 } } },
   ]);
   assert.doesNotMatch(fixed, /没提到任何别的角色|初始值都一样/);
 });

@@ -102,8 +102,11 @@ function toStateValueOps(worldId, target, values, ctx, currentState = {}) {
     const value = field.type === 'list' && isListPatch(given) ? applyListPatch(currentState[field.label], given, field.label) : given;
     const validated = validateStateValue(value, field);
     if (validated === undefined) {
-      const options = field.type === 'enum' ? `，可选：${(field.enum_options ?? []).join('、')}` : '';
-      fail(`字段 ${field.label} 的值 ${JSON.stringify(value)} 不符合类型 ${field.type}${options}`);
+      const allowed = {
+        enum: `，可选：${(field.enum_options ?? []).join('、')}`,
+        number: `，范围是 ${field.min_value ?? '不限'} 到 ${field.max_value ?? '不限'}`,
+      }[field.type] ?? '';
+      fail(`字段 ${field.label} 不能写 ${JSON.stringify(value)}：类型是 ${field.type}${allowed}`);
     }
     ops.push({ target, field_key: field.field_key, value_json: validated === null ? null : JSON.stringify(validated) });
   }
