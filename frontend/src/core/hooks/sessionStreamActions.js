@@ -1,16 +1,19 @@
 import { deleteMessage as deleteMessageApi } from '../api/sessions.js';
+import { takeArmedDice } from '../state/dice.js';
 import { log } from '../utils/logger.js';
 import { latestAssistantDanmaku, toDanmakuBand } from '../utils/danmaku.js';
 
 async function sendSessionMessage(content, attachments, state) {
   if (state.generating) return;
   state.prepareNewRun();
+  // 须在进入新会话之前取走：换故事线会清空点亮的骰子
+  const dice = takeArmedDice();
 
   let targetSessionId = state.sessionIdRef.current;
   if (!targetSessionId) {
     if (!state.createSessionOnDemand) return;
     const newSession = await state.createSessionOnDemand();
-    if (!newSession) return;
+    if (!newSession) return dice.restore();
     state.enterSession(newSession);
     state.sessionListBridge.addSession?.(newSession);
     targetSessionId = newSession.id;
@@ -41,8 +44,8 @@ async function sendSessionMessage(content, attachments, state) {
     targetSessionId,
     content ?? '',
     attachments,
-    state.makeCallbacks(runId, targetSessionId),
-    inject ? { diaryInjection: inject } : {}
+    dice.guard(state.makeCallbacks(runId, targetSessionId)),
+    { ...(inject && { diaryInjection: inject }), ...(dice.diceIds.length > 0 && { diceIds: dice.diceIds }) }
   );
 }
 
@@ -74,7 +77,8 @@ function editSessionUserMessage(messageId, newContent, state) {
     state.messageListRef.current.updateMessages((prev) => {
       const index = prev.findIndex((message) => message.id === messageId);
       if (index === -1) return prev;
-      return [...prev.slice(0, index), { ...prev[index], content: newContent }];
+      const edited = prev[index].content === newContent ? prev[index] : { ...prev[index], content: newContent, dice_rolls: null };
+      return [...prev.slice(0, index), edited];
     });
   }
   const runId = state.beginStreamRun({ freezeOptions: false });
@@ -88,7 +92,7 @@ function editSessionUserMessage(messageId, newContent, state) {
   );
 }
 
-function regenerateSessionFrom(afterMessageId, truncateTo, targetSessionId, state) {
+function regenerateSessionFrom(afterMessageId, truncateTo, targetSessionId, state, ...opts) {
   state.messageListRef.current?.updateMessages?.(truncateTo);
   const runId = state.beginStreamRun({ freezeOptions: false });
   state.setGenerating(true);
@@ -96,7 +100,8 @@ function regenerateSessionFrom(afterMessageId, truncateTo, targetSessionId, stat
   state.stopRef.current = state.api.regenerate(
     targetSessionId,
     afterMessageId,
-    state.makeCallbacks(runId, targetSessionId, null, { afterMessageId })
+    state.makeCallbacks(runId, targetSessionId, null, { afterMessageId }),
+    ...opts
   );
 }
 
@@ -117,6 +122,15 @@ function regenerateSessionMessage(assistantMessageId, state) {
     const messageIndex = previous.findIndex((message) => message.id === assistantMessageId);
     return messageIndex >= 0 ? previous.slice(0, messageIndex) : previous;
   }, targetSessionId, state);
+}
+
+function rerollSessionMessage(userMessageId, state) {
+  const run = beginSessionRun(state);
+  if (!run) return;
+  regenerateSessionFrom(userMessageId, (previous) => {
+    const index = previous.findIndex((message) => message.id === userMessageId);
+    return index >= 0 ? previous.slice(0, index + 1) : previous;
+  }, run.targetSessionId, state, { reroll: true });
 }
 
 function retryLastSessionMessage(state) {
@@ -389,6 +403,7 @@ export function createSessionStreamActions(getRuntime) {
     handleStop: () => stopSessionGeneration(createActionStates(getRuntime()).stop),
     handleEditMessage: withRuntime(([messageId, newContent], state) => editSessionUserMessage(messageId, newContent, state.editUser)),
     handleRegenerateMessage: withRuntime(([messageId], state) => regenerateSessionMessage(messageId, state.regenerate)),
+    handleRerollMessage: withRuntime(([messageId], state) => rerollSessionMessage(messageId, state.regenerate)),
     handleRetryLast: withRuntime((_, state) => retryLastSessionMessage(state.retry)),
     handleRetryAfterError: withRuntime((_, state) => retrySessionAfterError(state.retry)),
     handleContinue: withRuntime((_, state) => continueSessionGeneration(state.continue)),

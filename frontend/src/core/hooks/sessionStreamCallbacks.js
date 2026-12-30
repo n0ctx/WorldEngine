@@ -1,6 +1,7 @@
 import { buildPostgenToast } from '../api/postgen-error-toast.js';
 import { log } from '../utils/logger.js';
 import { areOptionsEqual, parseContinuationText, parseNextPromptStream } from '../utils/next-prompt.js';
+import { useDiceStore } from '../state/dice.js';
 import { toDanmakuBand } from '../utils/danmaku.js';
 
 function handleDelta(isLive, isContinuation, text, options, delta) {
@@ -35,6 +36,15 @@ function handleUserSaved(isLive, messages, realId) {
     );
   }
   messages.tempUserIdRef.current = realId;
+}
+
+function handleDiceRolled(isLive, messages, { messageId, dice }) {
+  if (!isLive()) return;
+  if (messageId) {
+    messages.messageListRef.current?.updateMessages?.((prev) =>
+      prev.map((message) => (message.id === messageId ? { ...message, dice_rolls: dice } : message)));
+  }
+  useDiceStore.getState().playRoll(dice);
 }
 
 function handleDone(isLive, isContinuation, runId, streamKey, text, optionsState, messages, entries, memory, setGenerating, assistant, options) {
@@ -185,6 +195,7 @@ export function createSessionStreamCallbacks({
     // 重生中断时服务端保留旧历史，半条回复不能当作新消息追加。
     onAborted: (assistant) => handleAborted(isLive, isContinuation, text, options, messages, memory, regeneration ? null : assistant),
     onEvent: (event) => {
+      if (event.type === 'dice_rolled') handleDiceRolled(isLive, messages, event);
       if (event.type !== 'regeneration_originals' || !isLive() || !isSameSession()) return;
       setErrorBubble({ errorMsg: event.error, originals: event.originals });
     },

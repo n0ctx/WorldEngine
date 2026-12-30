@@ -21,6 +21,7 @@ const MessageList = forwardRef(function MessageList({
   streamingKey,
   onEditMessage,
   onRegenerateMessage,
+  onRerollMessage,
   onEditAssistantMessage,
   onDeleteMessage,
   continuingMessageId,
@@ -97,6 +98,7 @@ const MessageList = forwardRef(function MessageList({
           optionsStreaming={optionsStreaming}
           onEditMessage={onEditMessage}
           onRegenerateMessage={onRegenerateMessage}
+          onRerollMessage={onRerollMessage}
           onEditAssistantMessage={editLastAssistant}
           onDeleteMessage={onDeleteMessage}
           suppressLastFrozen={suppressLastFrozen}
@@ -122,6 +124,7 @@ const MessageList = forwardRef(function MessageList({
           optionsStreaming={optionsStreaming}
           onEditMessage={onEditMessage}
           onRegenerateMessage={onRegenerateMessage}
+          onRerollMessage={onRerollMessage}
           onEditAssistantMessage={editLastAssistant}
           onDeleteMessage={onDeleteMessage}
           suppressLastFrozen={suppressLastFrozen}

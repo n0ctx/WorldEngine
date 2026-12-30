@@ -28,6 +28,8 @@ export default {
   description: '纸与铅字：出现时像一张纸落到位，铅字落下时顿一下、压过头再弹回，按下留一道凹印；流式输出一字一颗铅字。',
   // 依赖包身份的组件行为：写在包里，组件只读这些字段，不按包 id 判断
   traits: {
+    // 掷骰：抛起后直落，砸实不弹
+    roll: { duration: 0.85, turns: 1.25, lift: 52, bounces: 0, slide: 16, steps: 0 },
     neck: false,
     warp: false,
     rail: 'hop',

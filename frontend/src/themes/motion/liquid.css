@@ -924,3 +924,21 @@
       inset 0 0 32px color-mix(in srgb, var(--we-color-accent) var(--we-alpha-3), transparent);
   }
 }
+
+/* 掷骰台：骰子沉到底，点数从墨里洇出来，骰子脚下晕开一圈淡墨 */
+@keyframes we-ink-die-bloom {
+  from { opacity: 1; scale: 0.2; }
+  to { opacity: 0; scale: 1.5; }
+}
+:where(:root[data-motion="liquid"]) .we-dice-stage__die[data-landed]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--we-radius-full);
+  background: radial-gradient(circle, color-mix(in srgb, var(--we-color-accent) var(--we-alpha-4), transparent), transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: we-ink-die-bloom var(--we-motion-loop-duration) var(--we-motion-enter-easing);
+}

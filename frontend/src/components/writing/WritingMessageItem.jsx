@@ -7,6 +7,7 @@ import { markdownSanitizeSchema } from '../../core/utils/markdown-sanitize.js';
 import { useDisplaySettingsStore } from '../../core/state/displaySettings.js';
 import { useMessageEditing } from '../../core/hooks/useMessageEditing.js';
 import { applyRules } from '../../core/utils/regex-runner.js';
+import DiceRecord, { RollButton } from '../dice/DiceRecord.jsx';
 import ActivatedEntriesRow from '../message/ActivatedEntriesRow.jsx';
 import SeamlessEditableSurface from '../../../../shared/SeamlessEditableSurface.jsx';
 import MessageBlockList from '../message/MessageBlockList.jsx';
@@ -42,6 +43,7 @@ function WritingMessageItem({
   showCaret = true,
   onEdit,
   onRegenerate,
+  onReroll,
   onEditAssistant,
   onDelete,
   worldId,
@@ -108,6 +110,7 @@ function WritingMessageItem({
             />
           )}
         />
+        <DiceRecord message={message} onReroll={onReroll} />
         {!isStreaming && (
           <div className="we-message-actions">
             {editing ? (
@@ -116,6 +119,7 @@ function WritingMessageItem({
               <>
                 <CopyButton getText={() => content} />
                 {startEdit && <EditButton onClick={startEdit} />}
+                <RollButton message={message} worldId={worldId} onReroll={onReroll} />
                 <BranchButton message={message} displayContent={content} />
                 {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
               </>
@@ -176,6 +180,7 @@ function WritingMessageItem({
             const entriesGoWithActions = !tokenRowVisible && hasEntries;
             return (
               <>
+                <DiceRecord message={message} />
                 {!editingAI && <TurnChangeStrip changes={turnChanges} />}
                 {tokenRowVisible && (
                   <TokenUsageRow

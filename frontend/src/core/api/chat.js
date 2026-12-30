@@ -8,6 +8,7 @@ import { recoverStream, streamPost, subscribeStream } from './sse-post.js';
 export function sendMessage(sessionId, content, attachments, callbacks, opts = {}) {
   const body = { content, attachments: attachments?.length ? attachments : undefined };
   if (opts.diaryInjection) body.diaryInjection = opts.diaryInjection;
+  if (opts.diceIds) body.diceIds = opts.diceIds;
   return streamPost(`/api/sessions/${sessionId}/chat`, body, callbacks);
 }
 
@@ -20,10 +21,10 @@ export async function stopGeneration(sessionId) {
 }
 
 /**
- * 重新生成，返回 abort 函数
+ * 重新生成，返回 abort 函数。opts.reroll 为 true 时重掷骰子，否则沿用原点数
  */
-export function regenerate(sessionId, afterMessageId, callbacks) {
-  return streamPost(`/api/sessions/${sessionId}/regenerate`, { afterMessageId }, callbacks);
+export function regenerate(sessionId, afterMessageId, callbacks, opts = {}) {
+  return streamPost(`/api/sessions/${sessionId}/regenerate`, { afterMessageId, ...opts }, callbacks);
 }
 
 /**

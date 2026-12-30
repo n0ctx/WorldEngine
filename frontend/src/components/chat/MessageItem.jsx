@@ -39,6 +39,7 @@ function MessageItem({
   showCaret = true,
   onEdit,
   onRegenerate,
+  onReroll,
   onEditAssistant,
   onDelete,
   isGreeting = false,
@@ -122,6 +123,8 @@ function MessageItem({
         confirmEdit={confirmEdit}
         startEdit={startEdit}
         onDelete={onDelete}
+        onReroll={onReroll}
+        worldId={worldId}
         enterProps={enterProps}
       />
     );

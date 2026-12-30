@@ -26,6 +26,8 @@ export default {
   description: '出现、切换、反馈都是一次短促的数字信号：硬切闪烁、错位撕裂、切片成字。',
   // 依赖包身份的组件行为：写在包里，组件只读这些字段，不按包 id 判断
   traits: {
+    // 掷骰：一帧帧硬切翻转，锁定即停
+    roll: { duration: 0.8, turns: 2, lift: 0, bounces: 0, slide: 0, steps: 10 },
     neck: false,
     warp: false,
     rail: 'hop',

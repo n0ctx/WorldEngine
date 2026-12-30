@@ -1083,6 +1083,7 @@ svg.we-chat-atmosphere__art {
 /* 输入区：不再是一张操作台卡片，只剩正文下方一条半透明输入胶囊，工具按钮轻轻浮在它上沿；
    与正文列同宽同边线（列宽同 .we-message-list，左右留白同 .we-chat-area） */
 .we-chat-input {
+  position: relative; /* 掷骰台以它为基准浮在上方 */
   width: calc(100% - var(--we-space-md) * 2);
   max-width: var(--we-type-prose-measure);
   margin: 0 auto var(--we-space-lg);
@@ -1705,4 +1706,169 @@ svg.we-chat-atmosphere__art {
   color: var(--we-color-text-tertiary);
   font-style: italic;
   flex: 1;
+}
+
+/* =========================================================
+   骰子：骰身、掷骰台、骰子盘、消息下的掷骰记录
+   ========================================================= */
+/* 骰身走强调色；--die-shade 由 RollingDie 按面的朝向逐帧写入 */
+.we-die {
+  overflow: visible;
+  flex-shrink: 0;
+}
+.we-die__side polygon {
+  fill: color-mix(in oklab, var(--we-color-shade) var(--die-shade), var(--we-color-accent));
+  stroke: color-mix(in oklab, var(--we-color-accent), var(--we-color-white) var(--we-alpha-4));
+  stroke-width: 0.025;
+  stroke-linejoin: round;
+}
+.we-die__side text {
+  fill: var(--we-color-on-accent);
+  font-family: var(--we-font-ui);
+  font-weight: var(--we-weight-strong);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.we-dice-stage {
+  position: absolute;
+  inset: auto 0 100%;
+  display: flex;
+  justify-content: center;
+  padding-bottom: var(--we-space-sm);
+  pointer-events: none;
+  z-index: var(--we-z-action);
+}
+.we-dice-stage__panel {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--we-space-sm) var(--we-space-lg);
+  max-width: 100%;
+  padding: var(--we-space-md) var(--we-space-lg);
+  border: none;
+  border-radius: var(--we-radius-md);
+  background: var(--we-color-bg-elevated);
+  color: var(--we-color-text-primary);
+  overflow: hidden; /* 骰子从侧边掷进来，不画到台外 */
+  pointer-events: auto;
+  cursor: pointer;
+}
+.we-dice-stage__die {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--we-space-xxs);
+  min-width: 72px;
+  max-width: 128px;
+}
+.we-dice-stage__value {
+  font-family: var(--we-font-display);
+  font-size: var(--we-type-subheading-size);
+  line-height: var(--we-type-subheading-leading);
+  letter-spacing: var(--we-type-subheading-tracking);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.we-dice-stage__die[data-hit] .we-dice-stage__value {
+  color: var(--we-color-accent);
+}
+.we-dice-stage__name,
+.we-dice-stage__rest {
+  max-width: 100%;
+  font-family: var(--we-font-ui);
+  font-size: var(--we-type-caption-size);
+  line-height: var(--we-type-caption-leading);
+  letter-spacing: var(--we-type-caption-tracking);
+  color: var(--we-color-text-secondary);
+}
+.we-dice-stage__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.we-dice-stage__rest {
+  flex-basis: 100%;
+  max-height: calc(var(--we-control-h-lg) * 2);
+  overflow-y: auto;
+}
+
+.we-dice-tray {
+  position: relative;
+  display: flex;
+}
+.we-dice-tray__count {
+  position: absolute;
+  top: calc(var(--we-space-xs) * -1);
+  right: calc(var(--we-space-xs) * -1);
+  min-width: var(--we-space-lg);
+  border-radius: var(--we-radius-full);
+  background: var(--we-color-accent);
+  color: var(--we-color-on-accent);
+  font-size: var(--we-type-caption-size);
+  line-height: var(--we-leading-flush);
+  letter-spacing: var(--we-type-caption-tracking);
+  padding: var(--we-space-xxs);
+  text-align: center;
+}
+.we-dice-tray__panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--we-space-sm));
+  width: min(280px, 80vw);
+  max-height: 50vh;
+  z-index: var(--we-z-dropdown);
+}
+.we-dice-tray__label {
+  margin: 0;
+  padding: var(--we-space-xs) var(--we-space-sm);
+  font-family: var(--we-font-ui);
+  font-size: var(--we-type-caption-size);
+  line-height: var(--we-type-caption-leading);
+  letter-spacing: var(--we-type-caption-tracking);
+  color: var(--we-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.we-dice-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--we-space-xs) var(--we-space-sm);
+  margin-top: var(--we-space-sm);
+}
+.we-message-user .we-dice-record {
+  justify-content: flex-end;
+}
+.we-writing-annotation .we-dice-record {
+  justify-content: center;
+}
+.we-dice-record__value {
+  font-weight: var(--we-weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+.we-dice-details {
+  display: grid;
+  gap: var(--we-space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.we-dice-detail {
+  display: flex;
+  gap: var(--we-space-md);
+}
+.we-dice-detail__body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.we-dice-detail__body p {
+  margin: 0;
+  color: var(--we-color-text-secondary);
+}
+.we-dice-detail__body blockquote {
+  margin: var(--we-space-xs) 0 0;
+  padding-left: var(--we-space-sm);
+  border-left: 2px solid var(--we-color-border-default);
+  white-space: pre-wrap;
 }

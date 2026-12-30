@@ -52,6 +52,7 @@ export default function WorldEditPage() {
         diaryChatDateMode={page.diaryChatDateMode}
         appearance={appearance}
         page={page}
+        initialTab={location.state?.tab}
       />
     </EditPageShell>
   );

@@ -294,6 +294,16 @@ export const SLOTS = [
     api: ['fx'], usedIn: ['DoneConfirm'],
   },
 
+  {
+    id: 'dice-roll', category: 'world', title: '掷骰', status: 'pack',
+    hooks: ['we-dice-stage'],
+    api: ['variant:enter', 'transition:enter'], usedIn: ['DiceStage（对话与写作的输入框上方）', 'RollingDie（骰子编辑器的试掷）'],
+    note: '点数由后端定好，这里只演出。骰子怎么翻、弹几下由动效包的 traits.roll 决定，停稳时的动作由包样式按 data-landed 接管：'
+      + '墨流是骰子在水里慢慢沉底，脚下晕开一圈墨；信号是一帧帧硬切翻转，停下时锁定框收紧即灭；'
+      + '活字是直落砸实，点数压进纸里；掷是从左侧掷进来、弹两下停稳，点数拍上桌。'
+      + '4、6、8、10、12、20 面是真实骰形，其他面数用十二面体骰身加滚动数字。',
+  },
+
   // ── 全站节奏 ──
   {
     id: 'rhythm', category: 'rhythm', title: '全站节奏', status: 'pack',

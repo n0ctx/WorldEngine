@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useDanmakuBandStore } from '../state/danmakuBand.js';
+import { useDiceStore } from '../state/dice.js';
 import { createSessionStreamCallbacks } from './sessionStreamCallbacks.js';
 import { createSessionStreamActions } from './sessionStreamActions.js';
 import { applyStreamRecoverySnapshot, recoverSessionStream } from './sessionStreamRecovery.js';
@@ -39,6 +40,7 @@ export function useSessionStream({
     clearMemoryState,
   } = memory;
   const setDanmakuBand = useDanmakuBandStore((s) => s.setComments);
+  const disarmDice = useDiceStore((s) => s.disarm);
 
   // 会话身份：外部提供则以外部为准（对话模式在全局 store），否则存在 hook 内
   const [ownSessionId, setOwnSessionId] = useState(null);
@@ -177,8 +179,9 @@ export function useSessionStream({
     resetContinuationState();
     streamingTextRef.current = '';
     setPendingDiaryInject(null);
+    disarmDice();
     setMessageListKey((k) => k + 1);
-  }, [clearMemoryState, clearOptionsState, invalidateCurrentRun, resetContinuationState, setSessionId, setPendingDiaryInject]);
+  }, [clearMemoryState, clearOptionsState, invalidateCurrentRun, resetContinuationState, setSessionId, setPendingDiaryInject, disarmDice]);
 
   useEffect(() => {
     return () => {
@@ -204,6 +207,7 @@ export function useSessionStream({
     resetContinuationState();
     clearMemoryState();
     setPendingDiaryInject(null);
+    disarmDice();
     onEnterSession?.(session);
   }
 

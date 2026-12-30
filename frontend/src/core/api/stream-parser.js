@@ -23,6 +23,7 @@ import { publishProviderSafetySignal } from './provider-safety-events.js';
  *   onSuggestionFallbackSucceeded(evt) — 补选项成功；evt.mode 同上
  *   onSuggestionFallbackFailed(evt) — 补选项失败；evt.mode/evt.reason
  *   onEntriesActivated(entries) — 本轮激活的非常驻条目（运行时展示，不持久化）
+ *   onEvent(evt)                — 其余事件；dice_rolled 是本轮骰子已掷出（早于正文，messageId 为空时结果随正文返回）
  *   onDanmaku(comments)         — 本轮回复后副模型生成的观众弹幕（纯文本数组，前端临时特效）
  */
 export async function subscribeSse(url, callbacks, signal) {

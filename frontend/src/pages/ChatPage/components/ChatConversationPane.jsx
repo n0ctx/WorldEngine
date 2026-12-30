@@ -50,6 +50,7 @@ export default function ChatConversationPane({
         streamingKey={stream.streamingKey}
         onEditMessage={stream.handleEditMessage}
         onRegenerateMessage={stream.handleRegenerateMessage}
+        onRerollMessage={stream.handleRerollMessage}
         onEditAssistantMessage={stream.handleEditAssistantMessage}
         onDeleteMessage={stream.handleDeleteMessage}
         continuingMessageId={stream.continuingMessageId}

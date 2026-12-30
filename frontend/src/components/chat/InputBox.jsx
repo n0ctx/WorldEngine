@@ -7,6 +7,7 @@ import { useMotion } from '../../core/hooks/useMotion.js';
 import useChatDraft from './useChatDraft.js';
 import useSlashCommands from './useSlashCommands.js';
 import useImageAttachments from './useImageAttachments.js';
+import DiceStage from '../dice/DiceStage.jsx';
 import InputBoxToolbar from './InputBoxToolbar.jsx';
 import InputBoxComposer from './InputBoxComposer.jsx';
 
@@ -123,12 +124,14 @@ const InputBox = forwardRef(function InputBox({
 
   return (
     <div className="we-chat-input">
+      <DiceStage />
       {/* 顶部工具条：翻页（居中）+ 快捷动作（右侧） */}
       <InputBoxToolbar
         pagerSlot={pagerSlot}
         generating={generating}
         onContinue={onContinue}
         onImpersonate={onImpersonate}
+        worldId={worldId}
       />
 
       <InputBoxComposer

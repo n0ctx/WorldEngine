@@ -25,6 +25,11 @@ export const IconPencil = makeIcon([
   { d: 'M4.5 15.5 8.5 19.5H4.5Z', accent: true, fill: true },
 ]);
 
+export const IconDie = makeIcon([
+  { d: 'M12 2.5 20.5 7.5v9L12 21.5 3.5 16.5v-9Z' },
+  { d: 'M7.5 15.5 12 7.5l4.5 8Z', accent: true },
+]);
+
 export const IconSquarePen = makeIcon([
   { d: 'M11 4H6L4 6v12l2 2h12l2-2v-7' },
   { d: 'M10 14v-3.5L18 2.5 21.5 6l-8 8Z', accent: true },

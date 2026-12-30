@@ -19,7 +19,7 @@ export default function WritingSpaceConversationPane({ worldId, world, config, p
     currentSession, generating, streamingText, streamingKey, continuingMessageId,
     continuingText, error, currentOptions, setCurrentOptions, optionCollapsed,
     setOptionCollapsed, chapterTitles, messageListKey, impersonating, handleStop,
-    handleSend, handleEditMessage, handleRegenerateMessage, handleRetryAfterError,
+    handleSend, handleEditMessage, handleRegenerateMessage, handleRerollMessage, handleRetryAfterError,
     handleEditAssistantMessage, handleDeleteMessage, handleContinue, handleImpersonate,
     handleRetitle, handleChapterEdit, handleChapterRetitle, selectOption, handleMessagesLoaded, stateTick,
   } = stream;
@@ -62,6 +62,7 @@ export default function WritingSpaceConversationPane({ worldId, world, config, p
             continuingText={continuingText}
             onEditMessage={handleEditMessage}
             onRegenerateMessage={handleRegenerateMessage}
+            onRerollMessage={handleRerollMessage}
             onEditAssistantMessage={handleEditAssistantMessage}
             onDeleteMessage={handleDeleteMessage}
             prose

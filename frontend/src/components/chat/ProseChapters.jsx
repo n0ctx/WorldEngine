@@ -17,6 +17,7 @@ export default function ProseChapters({
   optionsStreaming,
   onEditMessage,
   onRegenerateMessage,
+  onRerollMessage,
   onEditAssistantMessage,
   onDeleteMessage,
   suppressLastFrozen,
@@ -59,6 +60,7 @@ export default function ProseChapters({
                   worldId={worldId}
                   onEdit={isStream ? undefined : onEditMessage}
                   onRegenerate={isStream ? undefined : onRegenerateMessage}
+                  onReroll={isStream ? undefined : onRerollMessage}
                   onEditAssistant={!isStream && msg.id === lastAssistantId ? onEditAssistantMessage : undefined}
                   onDelete={isStream ? undefined : onDeleteMessage}
                   turnChanges={turnChanges?.messageId === msg.id ? turnChanges.changes : undefined}

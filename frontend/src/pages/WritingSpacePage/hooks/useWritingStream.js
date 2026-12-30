@@ -34,8 +34,8 @@ export function useWritingStream({ worldId, messageListRef, inputBoxRef, memory 
     send: (sessionId, content, attachments, callbacks, opts) =>
       generate(worldId, sessionId, content, callbacks, opts),
     stop: (sessionId) => stopGeneration(worldId, sessionId),
-    regenerate: (sessionId, afterMessageId, callbacks) =>
-      regenerateWriting(worldId, sessionId, afterMessageId, callbacks),
+    regenerate: (sessionId, afterMessageId, callbacks, opts) =>
+      regenerateWriting(worldId, sessionId, afterMessageId, callbacks, opts),
     editAndRegenerate: (sessionId, messageId, newContent, callbacks) =>
       editAndRegenerateWriting(worldId, sessionId, messageId, newContent, callbacks),
     continueGeneration: (sessionId, callbacks) => continueGeneration(worldId, sessionId, callbacks),

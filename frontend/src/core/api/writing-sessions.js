@@ -29,6 +29,7 @@ export async function deleteWritingSession(worldId, sessionId) {
 export function generate(worldId, sessionId, content, callbacks, opts = {}) {
   const body = { content: content || '' };
   if (opts.diaryInjection) body.diaryInjection = opts.diaryInjection;
+  if (opts.diceIds) body.diceIds = opts.diceIds;
   return streamPost(
     `/api/worlds/${worldId}/writing-sessions/${sessionId}/generate`,
     body,
@@ -57,12 +58,12 @@ export async function impersonateWriting(worldId, sessionId) {
 }
 
 /**
- * 重新生成（从 afterMessageId 之后重新生成），返回 abort 函数
+ * 重新生成（从 afterMessageId 之后重新生成），返回 abort 函数。opts.reroll 为 true 时重掷骰子，否则沿用原点数
  */
-export function regenerateWriting(worldId, sessionId, afterMessageId, callbacks) {
+export function regenerateWriting(worldId, sessionId, afterMessageId, callbacks, opts = {}) {
   return streamPost(
     `/api/worlds/${worldId}/writing-sessions/${sessionId}/regenerate`,
-    { afterMessageId },
+    { afterMessageId, ...opts },
     callbacks
   );
 }

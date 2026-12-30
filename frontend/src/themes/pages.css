@@ -2333,3 +2333,75 @@
   gap: var(--we-space-sm);
   justify-content: flex-end;
 }
+
+/* 世界编辑页「骰子」页签与骰子编辑器 */
+.we-dice-section,
+.we-dice-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--we-space-sm);
+}
+.we-die-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--we-space-sm);
+}
+.we-die-row__handle {
+  display: flex;
+  color: var(--we-color-text-faint);
+  cursor: grab;
+  touch-action: none;
+}
+.we-die-row__name {
+  flex: 1 1 8em;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.we-die-row__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--we-space-xs);
+  margin-left: auto;
+}
+.we-die-bands {
+  display: grid;
+  gap: var(--we-space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.we-die-band {
+  display: grid;
+  gap: var(--we-space-xs);
+}
+.we-die-band__range {
+  display: flex;
+  align-items: center;
+  gap: var(--we-space-sm);
+}
+.we-die-band__range .we-input {
+  flex: 0 1 7em;
+  min-width: 0;
+}
+.we-die-band__range .we-btn-icon {
+  margin-left: auto;
+}
+.we-die-band__chance {
+  font-size: var(--we-type-caption-size);
+  line-height: var(--we-type-caption-leading);
+  letter-spacing: var(--we-type-caption-tracking);
+  color: var(--we-color-text-secondary);
+}
+.we-die-actions,
+.we-die-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--we-space-sm);
+}
+.we-die-try {
+  min-height: 48px; /* 骰子出现时页脚不跳 */
+}

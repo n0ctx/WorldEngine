@@ -15,6 +15,7 @@ export default function MessageBubbles({
   optionsStreaming,
   onEditMessage,
   onRegenerateMessage,
+  onRerollMessage,
   onEditAssistantMessage,
   onDeleteMessage,
   suppressLastFrozen,
@@ -54,6 +55,7 @@ export default function MessageBubbles({
                 streamingText={(isContinuing || isStream) ? displayMsg.content : undefined}
                 onEdit={onEditMessage}
                 onRegenerate={onRegenerateMessage}
+                onReroll={onRerollMessage}
                 onEditAssistant={msg.id === lastAssistantId ? onEditAssistantMessage : undefined}
                 onDelete={isStream ? undefined : onDeleteMessage}
                 isGreeting={msgIdx === 0 && msg.role === 'assistant' && !isStream}

@@ -723,3 +723,8 @@
   --roll-hop: 4px;
   animation: we-roll-hop var(--roll-land);
 }
+
+/* 掷骰台：骰子掷进来、弹两下停稳（翻滚轨迹由 RollingDie 按 traits.roll 画），落定时点数被拍上桌，带出一道厚度 */
+:where(:root[data-motion="dice"]) .we-dice-stage__die[data-landed] .we-dice-stage__value {
+  animation: we-roll-drop var(--roll-land) var(--roll-bounce);
+}

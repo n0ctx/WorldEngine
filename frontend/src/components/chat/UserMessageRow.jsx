@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import DiceRecord, { RollButton } from '../dice/DiceRecord.jsx';
 import SeamlessEditableSurface from '../../../../shared/SeamlessEditableSurface.jsx';
 import { BranchButton } from './StoryVersions.jsx';
 import { CopyButton, DeleteButton, EditButton, EditConfirmActions } from '../message/MessageActions.jsx';
@@ -18,6 +19,8 @@ export default function UserMessageRow({
   confirmEdit,
   startEdit,
   onDelete,
+  onReroll,
+  worldId,
   enterProps,
 }) {
   return (
@@ -58,6 +61,7 @@ export default function UserMessageRow({
               </div>
             )}
           </div>
+          <DiceRecord message={message} onReroll={onReroll} />
           <div className="we-message-actions">
             {editing ? (
               <EditConfirmActions onCancel={cancelEdit} onConfirm={confirmEdit} confirmLabel="确认" />
@@ -66,6 +70,7 @@ export default function UserMessageRow({
                 <MessageTime createdAt={message.created_at} />
                 <CopyButton getText={() => message.content} />
                 <EditButton onClick={startEdit} />
+                <RollButton message={message} worldId={worldId} onReroll={onReroll} />
                 <BranchButton message={message} displayContent={displayContent} />
                 {onDelete && <DeleteButton onDelete={() => onDelete(message.id)} />}
               </>

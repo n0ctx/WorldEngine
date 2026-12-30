@@ -28,6 +28,8 @@ export default {
   description: '骰子与卡牌：新内容像发牌一样滑上桌、冲过一点再摆正，悬停把卡拿起，数值改写像骰子翻滚到新的一面；流式输出一字一掷。',
   // 依赖包身份的组件行为：写在包里，组件只读这些字段，不按包 id 判断
   traits: {
+    // 掷骰：从左侧掷进来，弹两下再停稳
+    roll: { duration: 1.05, turns: 2.25, lift: 64, bounces: 2, slide: 90, steps: 0 },
     neck: false,
     warp: false,
     rail: 'hop',

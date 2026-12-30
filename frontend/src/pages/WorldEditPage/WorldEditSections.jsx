@@ -7,9 +7,10 @@ import Textarea from '../../components/ui/Textarea';
 import SectionTabs from '../../components/ui/SectionTabs.jsx';
 import ToggleSwitch from '../../components/ui/ToggleSwitch';
 import { SAMPLING_PARAMS, SAMPLING_PARAM_KEYS } from '../../core/utils/constants';
+import DiceSection from '../../components/dice/DiceSection.jsx';
 import WorldStateTemplatesSection from './WorldStateTemplatesSection.jsx';
 
-export default function WorldEditSections({ isCreate, worldId, navigate, diaryChatDateMode, appearance, page }) {
+export default function WorldEditSections({ isCreate, worldId, navigate, diaryChatDateMode, appearance, page, initialTab = 'basic' }) {
   const sections = [
     {
       key: 'basic',
@@ -48,10 +49,14 @@ export default function WorldEditSections({ isCreate, worldId, navigate, diaryCh
       key: 'state_templates',
       label: '状态模板',
       content: <WorldStateTemplatesSection worldId={worldId} navigate={navigate} diaryChatDateMode={diaryChatDateMode} />,
+    }, {
+      key: 'dice',
+      label: '骰子',
+      content: <DiceSection worldId={worldId} />,
     });
   }
 
-  return <SectionTabs sections={sections} defaultKey="basic" variant="gooey" />;
+  return <SectionTabs sections={sections} defaultKey={initialTab} variant="gooey" />;
 }
 
 function BasicSettingsSection({ isCreate, name, setName, description, setDescription, openingTime, setOpeningTime, appearance }) {

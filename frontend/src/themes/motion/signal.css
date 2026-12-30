@@ -866,3 +866,21 @@
   outline: 0 solid transparent;
   animation: we-signal-reply-lock calc(var(--sig-frame) * 6) var(--sig-cut);
 }
+
+/* 掷骰台：一帧帧硬切翻转，停下那一拍锁定框收紧、随即熄灭 */
+@keyframes we-signal-die-lock {
+  0% { opacity: 1; inset: -6px; }
+  40% { opacity: 1; inset: -2px; }
+  70% { opacity: 0; inset: 0; }
+  80% { opacity: 1; inset: 0; }
+  100% { opacity: 0; inset: 0; }
+}
+:where(:root[data-motion="signal"]) .we-dice-stage__die[data-landed]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--sig-phos);
+  opacity: 0;
+  pointer-events: none;
+  animation: we-signal-die-lock var(--sig-hold) var(--sig-cut);
+}

@@ -726,3 +726,9 @@
   --press-over: 3px;
   animation: we-press-thump var(--press-beat), we-press-ink var(--press-beat);
 }
+
+/* 掷骰台：骰子直落砸实，点数随即压进纸里、压过头再弹回 */
+:where(:root[data-motion="letterpress"]) .we-dice-stage__die[data-landed] .we-dice-stage__value {
+  --press-over: 3px;
+  animation: we-press-thump var(--press-beat), we-press-ink var(--press-beat);
+}
