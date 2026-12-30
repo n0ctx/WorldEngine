@@ -256,6 +256,34 @@ test('checkAndGenerateDiary：真实日期相同时不生成', async () => {
   assert.equal(fs.existsSync(dailyDir), false, '真实日期同天不应生成');
 });
 
+test('排队中的日记仅在成功清空后失效，清空失败不丢弃任务', async () => {
+  resetMockEnv();
+  process.env.MOCK_LLM_COMPLETE = '队列中的日记';
+  const { db } = sandbox;
+  const { id } = insertSession(db, { world_id: insertWorld(db).id, diary_date_mode: 'real' });
+  for (const round of [1, 2]) {
+    makeRound(db, id, { round_index: round, userContent: '跨日', asstContent: '正文',
+      created_at: Date.UTC(2024, 0, round, 4) });
+  }
+  const { createDiaryTask } = await freshImport('backend/memory/diary-generator.js');
+  const { clearAllDiaryData } = await freshImport('backend/services/worlds.js');
+  const read = () => db.prepare('SELECT body FROM daily_entries WHERE session_id=?').pluck().get(id);
+  await createDiaryTask(id)();
+  assert.equal(read(), '队列中的日记');
+  const keep = createDiaryTask(id);
+  db.exec("CREATE TRIGGER block_clear BEFORE DELETE ON daily_entries BEGIN SELECT RAISE(ABORT, 'blocked'); END");
+  try { assert.throws(clearAllDiaryData, /blocked/); }
+  finally { db.exec('DROP TRIGGER block_clear'); }
+  process.env.MOCK_LLM_COMPLETE = '任务保留';
+  await keep();
+  assert.equal(read(), '任务保留');
+  const discard = createDiaryTask(id);
+  clearAllDiaryData();
+  await discard();
+  assert.equal(read(), undefined);
+  assert.equal(fs.existsSync(path.join(sandbox.root, 'daily', id)), false);
+});
+
 for (const action of ['clear', 'delete']) {
   test('日记模型返回前清理，不能重新写回文件和条目：' + action, async () => {
     resetMockEnv();
