@@ -1,0 +1,44 @@
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createTestSandbox } from '../helpers/test-env.js';
+import { insertWorld, insertPersona, insertSession, insertMessage } from '../helpers/fixtures.js';
+
+const sandbox = createTestSandbox('legacy-persona-delete');
+sandbox.setEnv();
+after(() => sandbox.cleanup());
+const { db } = sandbox;
+
+test('旧库玩家卡无级联约束：子会话拒绝删除时保留整组资源，不通知观察者', async () => {
+  db.exec(`DROP INDEX idx_sessions_world_persona;
+    ALTER TABLE sessions DROP COLUMN persona_id;
+    ALTER TABLE sessions ADD COLUMN persona_id TEXT;
+    CREATE TRIGGER keep_session BEFORE DELETE ON sessions BEGIN SELECT RAISE(IGNORE); END;`);
+  const { deletePersonaService } = await import('../../services/personas.js');
+  const store = await import('../../services/session-stream-task-store.js');
+  const { registerOnDelete } = await import('../../utils/cleanup-hooks.js');
+  const w = insertWorld(db);
+  insertPersona(db, w.id);
+  const p = insertPersona(db, w.id);
+  const { id } = insertSession(db, { world_id: w.id, mode: 'writing', persona_id: p.id });
+  const message = insertMessage(db, id, { content: '旧稿' });
+  const diary = path.join(sandbox.root, 'daily', id, '2000-01-01.md');
+  fs.mkdirSync(path.dirname(diary), { recursive: true });
+  fs.writeFileSync(diary, '日记');
+  const events = [];
+  registerOnDelete('session', sid => events.push(sid));
+  store.createSessionStreamTask({ sessionId: id, mode: 'writing', messages: [message] });
+  await assert.rejects(deletePersonaService(p.id), /未能完整删除/);
+  assert.deepEqual(events, []);
+  assert.ok(db.prepare('SELECT id FROM personas WHERE id=?').get(p.id));
+  assert.equal(db.prepare('SELECT persona_id FROM sessions WHERE id=?').pluck().get(id), p.id);
+  assert.ok(db.prepare('SELECT id FROM messages WHERE session_id=?').get(id));
+  assert.ok(db.prepare('SELECT id FROM session_stream_tasks WHERE session_id=?').get(id));
+  assert.ok(store.getSessionStreamTaskSnapshot(id));
+  assert.equal(fs.readFileSync(diary, 'utf8'), '日记');
+  db.exec('DROP TRIGGER keep_session');
+  await deletePersonaService(p.id);
+  assert.deepEqual(events, [id]);
+  assert.equal(fs.existsSync(diary), false);
+});

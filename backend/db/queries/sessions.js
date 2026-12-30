@@ -189,6 +189,12 @@ export function deleteSession(id) {
   return db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
 }
 
+export function anySessionsRemain(ids) {
+  if (!ids.size) return false;
+  return Boolean(db.prepare('SELECT 1 FROM sessions WHERE id IN (SELECT value FROM json_each(?)) LIMIT 1')
+    .get(JSON.stringify([...ids])));
+}
+
 // 兼容已有 persona_id 列但未建立级联约束的库。
 export function deleteWritingSessionsByPersonaId(personaId) {
   return db.prepare("DELETE FROM sessions WHERE persona_id = ? AND mode = 'writing'").run(personaId);

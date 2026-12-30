@@ -6,6 +6,7 @@ import { unlinkUploadFile } from '../utils/file-cleanup.js';
 import { deleteDiaryDir } from '../memory/diary-generator.js';
 import { hasDeleteObservers, runOnDelete } from '../utils/cleanup-hooks.js';
 import { anyMessagesRemain, listDeletedSessionMessages, listAttachmentReferences } from '../db/queries/messages.js';
+import { anySessionsRemain } from '../db/queries/sessions.js';
 import { listVersionAttachmentReferences } from '../db/queries/story-versions.js';
 import { listWorldImageReferences } from '../db/queries/worlds.js';
 import { commitStreamReset } from './session-stream-task-store.js';
@@ -94,7 +95,9 @@ export async function commitDeletion(resolveScope, change) {
     const files = collectFiles(scope);
     const notifications = scope.messages ?? (hasDeleteObservers('message') ? listDeletedSessionMessages(scope.sessions) : []);
     const result = change(scope);
-    const incomplete = scope.messages ? anyMessagesRemain(scope.messages) : result?.changes !== 1;
+    const incomplete = scope.messages
+      ? anyMessagesRemain(scope.messages)
+      : result?.changes !== 1 || anySessionsRemain(scope.sessions);
     if (incomplete) throw new Error('未能完整删除，已保留原数据');
     return { scope, files, result, notifications };
   });
