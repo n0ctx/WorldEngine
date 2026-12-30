@@ -1,6 +1,6 @@
 # 计划：骰子系统
 
-状态：实施中（2026-12-30 开工）。开工前先读 `CLAUDE.md`、`backend/CLAUDE.md`、`frontend/CLAUDE.md`、`frontend/src/visual/README.md`。
+状态：已落地（2026-12-30）。开工前先读 `CLAUDE.md`、`backend/CLAUDE.md`、`frontend/CLAUDE.md`、`frontend/src/visual/README.md`。
 
 ## 1. 目标
 
