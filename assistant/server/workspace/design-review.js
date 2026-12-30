@@ -77,6 +77,7 @@ export function finalReading(design, parts) {
     '- 错字、生造的词、读不通的半句话，整句改通顺',
     ...(rare.length > 0 ? [`- 这几处的字很少见，多半写错了：${rare.map((r) => `「${r}」`).join('')}`] : []),
     '- 同一件事、同一个人的年龄身份，几处说法一致吗',
+    '- 要让 {{user}} 去弄清楚的事，真实答案和看得出来的地方写进条目了吗；没写就用 create 补一条',
     ...factsOf(design).map((row) => `- 共同事实「${row}」`),
     ...openingNotes(parts),
     ...(personas.length > 1 ? [`- 现在有 ${personas.length} 张玩家卡（${personas.map((p) => `persona:${p.id} ${p.name}`).join('、')}）；用户没要多张时，把内容合到一张再删掉多余的`] : []),
