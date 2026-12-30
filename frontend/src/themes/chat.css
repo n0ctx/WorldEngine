@@ -1844,6 +1844,7 @@ svg.we-chat-atmosphere__art {
   justify-content: center;
 }
 .we-dice-record__value {
+  font-style: normal; /* 写作页的玩家输入是斜体，点数不跟 */
   font-weight: var(--we-weight-strong);
   font-variant-numeric: tabular-nums;
 }

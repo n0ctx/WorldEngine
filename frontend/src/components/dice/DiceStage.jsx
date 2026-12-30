@@ -9,7 +9,7 @@ import RollingDie from './RollingDie.jsx';
 const MotionButton = motion.button;
 const MAX_ROLLING = 6;
 /** 停稳后结果留在台上的时间；之后看玩家消息下的骰子记录 */
-const HOLD_MS = 1300;
+const HOLD_MS = 900;
 const DIE_STAGGER = 0.06;
 const SCROLL_INTERVAL_MS = 60;
 
@@ -40,19 +40,18 @@ function StageDie({ result, index, playKey, landed }) {
   );
 }
 
-function StagePanel({ roll, onEnd }) {
+function StagePanel({ roll, onLand, onEnd }) {
   const m = useMotion();
-  const { key, results } = roll;
+  const { key, results, landed } = roll;
   const shown = results.slice(0, MAX_ROLLING);
   const rest = results.slice(MAX_ROLLING);
   const rollMs = m.reduced ? 0 : (m.pack.traits.roll.duration + (shown.length - 1) * DIE_STAGGER) * 1000;
-  const [landed, setLanded] = useState(m.reduced);
 
   useEffect(() => {
-    const land = setTimeout(() => setLanded(true), rollMs);
+    const land = setTimeout(() => onLand(key), rollMs);
     const end = setTimeout(() => onEnd(key), rollMs + HOLD_MS);
     return () => { clearTimeout(land); clearTimeout(end); };
-  }, [key, onEnd, rollMs]);
+  }, [key, onLand, onEnd, rollMs]);
 
   return (
     <MotionButton
@@ -82,12 +81,13 @@ function StagePanel({ roll, onEnd }) {
 /** 掷骰台：浮在输入框上方，不拦正文，点一下就收起。 */
 export default function DiceStage() {
   const roll = useDiceStore((state) => state.roll);
+  const landRoll = useDiceStore((state) => state.landRoll);
   const endRoll = useDiceStore((state) => state.endRoll);
   return (
     <div className="we-dice-stage">
       <span className="sr-only" role="status" aria-live="polite">{roll ? roll.results.map(describe).join('；') : ''}</span>
       <AnimatePresence mode="wait">
-        {roll && <StagePanel key={roll.key} roll={roll} onEnd={endRoll} />}
+        {roll && <StagePanel key={roll.key} roll={roll} onLand={landRoll} onEnd={endRoll} />}
       </AnimatePresence>
     </div>
   );

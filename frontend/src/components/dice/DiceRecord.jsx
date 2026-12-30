@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
-import { useWorldDice } from '../../core/state/dice.js';
-import { formatBand } from '../../core/dice/diceRules.js';
+import { useDiceStore, useWorldDice } from '../../core/state/dice.js';
+import { fillPrompt, formatBand } from '../../core/dice/diceRules.js';
 import Button from '../ui/Button.jsx';
 import Dialog from '../ui/Dialog.jsx';
 import { IconDie } from '../ui/icons.jsx';
@@ -9,7 +9,7 @@ import RollingDie from './RollingDie.jsx';
 
 const MAX_CHIPS = 6;
 
-function ResultDetail({ result }) {
+function ResultDetail({ result, userName }) {
   const { name, faces, value, band, prompt, binding, skipped } = result;
   return (
     <li className="we-dice-detail">
@@ -19,16 +19,17 @@ function ResultDetail({ result }) {
         <p>{skipped ? `这轮没掷：${skipped}` : `${faces} 面，掷出 ${value}`}</p>
         {binding && !skipped && <p>面数来自「{binding.label}」= {binding.value}</p>}
         {!skipped && <p>{band ? `命中 ${formatBand(band)}` : '没有命中任何区间，这轮不影响故事'}</p>}
-        {prompt && <blockquote>{prompt}</blockquote>}
+        {prompt && <blockquote>{fillPrompt(prompt, { value, faces, userName })}</blockquote>}
       </div>
     </li>
   );
 }
 
 /** 一条消息的掷骰记录：每颗一枚，点开看详情；玩家消息上可以重掷。 */
-export default function DiceRecord({ message, onReroll }) {
+export default function DiceRecord({ message, userName, onReroll }) {
   const record = message.dice_rolls;
   const [open, setOpen] = useState(false);
+  const rolling = useDiceStore(({ roll }) => Boolean(roll) && !roll.landed && roll.messageId === message.id);
   if (record?.status !== 'rolled' || record.results.length === 0) return null;
   const shown = record.results.slice(0, MAX_CHIPS);
   const rest = record.results.length - shown.length;
@@ -39,7 +40,7 @@ export default function DiceRecord({ message, onReroll }) {
           aria-label={result.skipped ? `${result.name}，没掷，查看原因` : `${result.name}，${result.faces} 面掷出 ${result.value}，查看详情`}>
           <IconDie size={14} />
           {result.name}
-          <span className="we-dice-record__value">{result.skipped ? '未掷' : result.value}</span>
+          <span className="we-dice-record__value">{result.skipped ? '未掷' : (rolling ? '…' : result.value)}</span>
         </Button>
       ))}
       {rest > 0 && <Button variant="text" size="sm" onClick={() => setOpen(true)}>另有 {rest} 颗</Button>}
@@ -53,7 +54,7 @@ export default function DiceRecord({ message, onReroll }) {
             bodyClassName="we-type-ui"
           >
             <ul className="we-dice-details">
-              {record.results.map((result, index) => <ResultDetail key={`${result.diceId}-${index}`} result={result} />)}
+              {record.results.map((result, index) => <ResultDetail key={`${result.diceId}-${index}`} result={result} userName={userName} />)}
             </ul>
           </Dialog>
         )}

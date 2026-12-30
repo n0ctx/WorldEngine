@@ -31,6 +31,8 @@
   判断 Prompt 条目是否命中的 system 模板。
 - `entry-preflight-user.md`
   判断 Prompt 条目是否命中的 user 模板。
+- `dice-result.md`
+  本轮掷骰结果 `<dice_result>` 的开头说明，正文模型与状态副模型共用；渲染见 `prompts/dice-section.js`。
 - `state-update.md`
   批量更新世界 / 玩家 / 角色状态并写入状态记忆的模板。
 - `chat-impersonate.md`

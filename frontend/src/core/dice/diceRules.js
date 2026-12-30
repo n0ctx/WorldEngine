@@ -1,5 +1,7 @@
 /** 骰子配置的前端规则：区间解析、概率、空档与预设。后端 services/dice-rules.js 是最终校验。 */
 
+import { applyTemplateVars } from '../utils/template-vars.js';
+
 export const MIN_FACES = 2;
 export const MAX_FACES = 281_474_976_710_655;
 /** 面数不超过它时，可以一键展开成每个点数一行 */
@@ -50,6 +52,12 @@ export function parseBands(rows) {
 export function formatBand({ min, max }) {
   if (max === null) return `${min} 以上`;
   return min === max ? `${min}` : `${min}–${max}`;
+}
+
+/** 掷骰记录里展示的提示词：把变量换成实际内容。{{char}}、{{world}} 由后端在注入时替换，这里保留原文 */
+export function fillPrompt(prompt, { value, faces, userName }) {
+  return applyTemplateVars(prompt, { user: userName || '玩家', char: null, world: null })
+    .replaceAll('{{点数}}', String(value)).replaceAll('{{面数}}', String(faces));
 }
 
 /** 在给定面数下掷中该区间的概率（0–1） */

@@ -45,7 +45,7 @@ function TrayPanel({ worldId, manual, auto, warn }) {
       {auto.length > 0 && (
         <p className="we-dice-tray__label">每轮自动掷：{auto.map((die) => die.name).join('、')}</p>
       )}
-      {warn && <p className="we-dice-tray__label">提示词较长，一轮最多注入约 {warn} 字，会占用上下文。</p>}
+      {warn > 0 && <p className="we-dice-tray__label">提示词较长，一轮最多注入约 {warn} 字，会占用上下文。</p>}
       <Button variant="text" size="sm" onClick={() => navigate(`/worlds/${worldId}/edit`, { state: { backgroundLocation: location, tab: 'dice' } })}>
         管理骰子
       </Button>

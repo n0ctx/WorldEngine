@@ -47,6 +47,7 @@ function WritingMessageItem({
   onEditAssistant,
   onDelete,
   worldId,
+  persona,
   turnChanges,
 }) {
   const { moment, settle } = useLiveMoment(isStreaming);
@@ -110,7 +111,7 @@ function WritingMessageItem({
             />
           )}
         />
-        <DiceRecord message={message} onReroll={onReroll} />
+        <DiceRecord message={message} userName={persona?.name} onReroll={onReroll} />
         {!isStreaming && (
           <div className="we-message-actions">
             {editing ? (
@@ -180,7 +181,7 @@ function WritingMessageItem({
             const entriesGoWithActions = !tokenRowVisible && hasEntries;
             return (
               <>
-                <DiceRecord message={message} />
+                <DiceRecord message={message} userName={persona?.name} />
                 {!editingAI && <TurnChangeStrip changes={turnChanges} />}
                 {tokenRowVisible && (
                   <TokenUsageRow

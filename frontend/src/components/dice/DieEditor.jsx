@@ -36,7 +36,7 @@ function TryRoll({ faces, bands }) {
   const hit = current && bands.find((band) => current.value >= band.min && (band.max === null || current.value <= band.max));
   return (
     <div className="we-die-try">
-      <Button variant="secondary" size="sm" disabled={!faces}
+      <Button type="button" variant="secondary" size="sm" disabled={!faces}
         onClick={() => setRoll((prev) => ({ faces, key: (prev?.key ?? 0) + 1, value: 1 + Math.floor(Math.random() * faces) }))}>
         试掷
       </Button>

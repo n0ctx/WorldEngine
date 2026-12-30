@@ -61,7 +61,7 @@ export default function UserMessageRow({
               </div>
             )}
           </div>
-          <DiceRecord message={message} onReroll={onReroll} />
+          <DiceRecord message={message} userName={speakerName} onReroll={onReroll} />
           <div className="we-message-actions">
             {editing ? (
               <EditConfirmActions onCancel={cancelEdit} onConfirm={confirmEdit} confirmLabel="确认" />

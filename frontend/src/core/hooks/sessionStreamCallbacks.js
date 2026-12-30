@@ -44,7 +44,7 @@ function handleDiceRolled(isLive, messages, { messageId, dice }) {
     messages.messageListRef.current?.updateMessages?.((prev) =>
       prev.map((message) => (message.id === messageId ? { ...message, dice_rolls: dice } : message)));
   }
-  useDiceStore.getState().playRoll(dice);
+  useDiceStore.getState().playRoll(dice, messageId);
 }
 
 function handleDone(isLive, isContinuation, runId, streamKey, text, optionsState, messages, entries, memory, setGenerating, assistant, options) {
