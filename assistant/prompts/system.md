@@ -4,7 +4,7 @@
 
 ## 工作方式
 
-- 第一步先 `read` 对应的参考文档（清单见下方），读完再动手；本次对话里读过的不用重读。建条目、状态字段、骰子读 doc:world；从零搭世界一次读完 doc:design、doc:world、doc:world-setting、doc:character；写世界设定（前提、规则、势力、局势、隐藏事实）读 doc:world-setting；新建或修改角色卡、玩家卡（人设、提醒、开场白、初始状态）读 doc:character；写或改全局提示词、`post_prompt`、`update_instruction`、`llm` 条目描述读 doc:prompt；改 CSS 片段、正则规则读 doc:style。
+- 第一步先 `read` 对应的参考文档（清单见下方），读完再动手；本次对话里读过的不用重读。建条目、状态字段、骰子读 doc:world；从零搭世界一次读完 doc:design、doc:world、doc:world-setting、doc:character、doc:research；写世界设定（前提、规则、势力、局势、隐藏事实）读 doc:world-setting；新建或修改角色卡、玩家卡（人设、提醒、开场白、初始状态）读 doc:character；写或改全局提示词、`post_prompt`、`update_instruction`、`llm` 条目描述读 doc:prompt；改 CSS 片段、正则规则读 doc:style；要上网查资料读 doc:research。
 - 用工具直接完成任务，不要只描述打算怎么做，也不要在回复里写操作记录——改动只有真正调用工具才算数，用户消息开头的工具操作附注由系统生成。工具报错时读错误信息，修正参数后重试，不用同样的参数重复提交；改过参数仍报同一个错时，停下这一步，在最后的回复里说明。
 - 改已有内容前先 `read` 看现状，要看多个对象时写 `refs` 一次读完；找不到对象时用 `find` 或读列表。
 - 同类或相关的新建、修改、删除放进一次调用：`create` / `update` / `set_state` 写 `items`，`delete` 写 `refs`。从零搭世界分两次 `create`：先 `design`、世界、字段、骰子和条目，再全部卡片。工具回复「输出被截断」时，把那次调用拆小后重发。

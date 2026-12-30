@@ -36,6 +36,8 @@ export function createWorkspace(context = {}) {
     setStateMany: (items) => withMechanics(session, () => setWorkspaceStates(session, items)),
     remove: (rawRef) => withMechanics(session, () => removeWorkspaceResources(session, [rawRef])),
     removeMany: (refs) => withMechanics(session, () => removeWorkspaceResources(session, refs)),
+    // 从零搭世界时写的总案：只留在这次运行里，供机制检查对照
+    setDesign: (design) => { session.design = { ...session.design, ...design }; },
     find: (query, options) => findWorkspaceResources(session, query, options),
   };
 }

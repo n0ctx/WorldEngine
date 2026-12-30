@@ -11,6 +11,7 @@ import { getWorldById } from '../../../backend/services/worlds.js';
 import { listDice } from '../../../backend/services/dice.js';
 
 import { cardGaps, castProblems, leftoverPlaceholders } from './card-gaps.js';
+import { designProblems, finalReading, ledgerReminder } from './design-review.js';
 import { oddsWarnings } from './dice.js';
 import { listFieldRows } from './fields.js';
 
@@ -33,7 +34,7 @@ function loadAttitudes(worldId, characters) {
 function loadParts(worldId) {
   const entries = getAllWorldEntries(worldId);
   const fields = Object.entries(SCOPES).flatMap(([target, scope]) => listFieldRows(worldId, target)
-    .map((row) => ({ name: `${scope}.${row.label}`, label: row.label, moves: row.update_mode === 'llm_auto', rule: row.update_instruction ?? '' })))
+    .map((row) => ({ name: `${scope}.${row.label}`, label: row.label, type: row.type, min: row.min_value, max: row.max_value, moves: row.update_mode === 'llm_auto', rule: row.update_instruction ?? '' })))
     .filter((field) => !BUILT_IN.has(field.name));
   const dice = listDice(worldId).map((die) => ({
     warnings: oddsWarnings(die),
@@ -43,10 +44,11 @@ function loadParts(worldId) {
     text: die.bands.map((band) => band.prompt).join('\n'),
   }));
   const conditions = listConditionsByEntryIds(entries.filter((e) => e.trigger_type === 'state').map((e) => e.id));
-  const watched = new Set([...conditions.values()].flat().map((c) => c.target_field.split('.').slice(0, 2).join('.')));
+  const conditionRows = [...conditions.values()].flat();
+  const watched = new Set(conditionRows.map((c) => c.target_field.split('.').slice(0, 2).join('.')));
   const characters = getCharactersByWorldId(worldId);
   return {
-    entries, fields, dice, watched, characters,
+    entries, fields, dice, watched, characters, conditions: conditionRows,
     attitudes: loadAttitudes(worldId, characters),
     personas: getPersonasByWorldId(worldId).filter((p) => p.name?.trim()),
   };
@@ -89,22 +91,28 @@ function brokenLinks({ entries, fields, dice, watched }) {
 }
 
 // 附在回执后的一段话；没有问题时说明已通过。
-function mechanicsNote(worldId) {
+function mechanicsNote(worldId, session) {
+  const { design } = session;
   const parts = loadParts(worldId);
   const missing = missingParts(parts);
-  const problems = [...brokenLinks(parts), ...castProblems(parts), ...leftoverPlaceholders(parts), ...cardGaps(worldId, parts)];
-  if (missing.length === 0 && problems.length === 0) return '\n机制检查：通过';
+  const problems = [...brokenLinks(parts), ...castProblems(parts), ...leftoverPlaceholders(parts), ...designProblems(design, parts), ...cardGaps(worldId, parts)];
+  if (missing.length === 0 && problems.length === 0) {
+    const reading = session.finalReadingAsked ? '' : finalReading(design);
+    session.finalReadingAsked = true;
+    return ['\n机制检查：通过', reading].filter(Boolean).join('\n');
+  }
   return [
     '',
     ...(missing.length > 0 ? [`还没有：${missing.join('、')}`] : []),
     ...(problems.length > 0 ? [`机制检查，回复用户前改好：\n${problems.map((p) => `- ${p}`).join('\n')}`] : []),
+    ...[ledgerReminder(design, parts)].filter(Boolean),
   ].join('\n');
 }
 
 /** 执行写入；这次运行里新建的世界在回执后附上机制检查，用户原有的世界不去评判。 */
 export async function withMechanics(session, write) {
   const note = () => (session.reviewWorldId && session.reviewWorldId === session.worldId && getWorldById(session.worldId)
-    ? mechanicsNote(session.worldId) : '');
+    ? mechanicsNote(session.worldId, session) : '');
   try {
     return `${await write()}${note()}`;
   } catch (err) {

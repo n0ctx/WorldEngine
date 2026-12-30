@@ -6,6 +6,7 @@ import { WRITE_TOOLS } from '../tool-meta.js';
 import { createLogger, formatMeta } from '../../../backend/utils/logger.js';
 import { wrapToolEvents } from './adapter.js';
 import { DATA_FIELDS_HELP } from './data-help.js';
+import { buildWebTools } from './web-tools.js';
 import { parseJsonArg } from './json-args.js';
 
 const log = createLogger('as-tools', 'cyan');
@@ -91,7 +92,10 @@ function defineTool(name, description, properties, required, run, describe) {
   };
 }
 
-const DESIGN_ITEMS = ['两难', '争夺', '招牌机制', '人物网', '玩家牵连', '真相', '走向', '结局'];
+const DESIGN_SCHEMA = {
+  ...Object.fromEntries(['两难', '争夺', '招牌机制', '招牌状态', '人物网', '真相', '走向', '结局'].map((item) => [item, { type: 'string' }])),
+  旧账: { type: 'array', items: { type: 'string' } },
+};
 const label = (data) => data?.name ?? data?.title ?? data?.label ?? '';
 const ITEMS_SCHEMA = (itemProperties, required, description) => ({
   type: 'array', description, items: { type: 'object', properties: itemProperties, required },
@@ -124,8 +128,8 @@ export function buildTools(workspace) {
       {
         design: {
           type: 'object',
-          description: '从零搭世界时先写的总案，写法见 doc:design；只用来定方向，不会保存',
-          properties: Object.fromEntries(DESIGN_ITEMS.map((item) => [item, { type: 'string' }])),
+          description: '从零搭世界时先写的总案，写法见 doc:design；不会存进世界，只用来定方向和核对',
+          properties: DESIGN_SCHEMA,
         },
         kind: { type: 'string', enum: CREATE_KINDS },
         data: { type: 'object', description: '新资源的内容' },
@@ -138,6 +142,8 @@ export function buildTools(workspace) {
       },
       [],
       (args) => {
+        const design = parsed(args.design);
+        if (design && typeof design === 'object') workspace.setDesign(design);
         const items = parsed(args.items);
         if (items !== undefined) return workspace.createMany(items, args.world);
         return workspace.create(args.kind, dataOf(args, ['kind', 'world', 'items', 'design']), args.world);
@@ -234,6 +240,7 @@ export function buildTools(workspace) {
       ({ query, kinds, world, limit, offset }) => workspace.find(query, { kinds: parsed(kinds), world, limit: Number(limit) || undefined, offset: Number(offset) || 0 }),
       ({ query }) => ({ summary: query }),
     ),
+    ...buildWebTools(defineTool, parsed),
   ];
 }
 

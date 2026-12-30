@@ -131,7 +131,7 @@ function convertDefault(def, value) {
     allow_empty: 1,
   });
   if (validated === undefined) {
-    fail(`default ${JSON.stringify(value)} 不符合字段类型 ${def.type}${def.type === 'enum' ? `（可选：${(def.enum_options ?? []).join('、')}）` : ''}`);
+    fail(`default ${JSON.stringify(value)} 不符合字段类型 ${def.type}${def.type === 'enum' ? `（可选：${(def.enum_options ?? []).join('、')}）` : ''}${def.type === 'number' ? `（范围 ${def.min_value ?? '不限'} 到 ${def.max_value ?? '不限'}）` : ''}`);
   }
   return formatFieldDefault(def.type, validated);
 }

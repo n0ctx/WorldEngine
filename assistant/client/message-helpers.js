@@ -45,7 +45,7 @@ function formatBatchSummary(text) {
 
 export function formatToolSummary(summary, toolName) {
   const text = String(summary ?? '').trim();
-  if (toolName === 'find') return text;
+  if (['find', 'search', 'fetch'].includes(toolName)) return text;
   if (text.includes('×')) return formatBatchSummary(text);
   const [head, ...rest] = text.split(/\s+/);
   const kind = head?.split(/[:@]/)[0];

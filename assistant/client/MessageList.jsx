@@ -31,6 +31,8 @@ const TOOL_LABELS = {
   set_state: '设置状态',
   delete: '删除',
   find: '搜索',
+  search: '上网查',
+  fetch: '读网页',
 };
 
 const TOOL_ICONS = {
@@ -41,6 +43,8 @@ const TOOL_ICONS = {
   set_state: IconState,
   delete: IconTrash,
   find: IconSearch,
+  search: IconSearch,
+  fetch: IconSearch,
 };
 
 const STATUS_TEXT = {

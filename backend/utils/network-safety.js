@@ -77,3 +77,19 @@ export function validateModelFetchBaseUrl(provider, baseUrl) {
 
   return normalized;
 }
+
+// 抓取用户或模型给的网址时不许碰的地址段。198.18.0.0/15 不在内：代理软件的 fake-IP 模式会把公网域名解析到那里。
+const NON_PUBLIC = new net.BlockList();
+for (const [address, prefix] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['224.0.0.0', 4], ['240.0.0.0', 4],
+]) NON_PUBLIC.addSubnet(address, prefix, 'ipv4');
+for (const [address, prefix] of [['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['64:ff9b::', 96]]) {
+  NON_PUBLIC.addSubnet(address, prefix, 'ipv6');
+}
+
+/** 是不是公网地址。IPv4 映射的 IPv6（::ffff:127.0.0.1）按里面的 IPv4 判断。 */
+export function isPublicAddress(address) {
+  const version = net.isIP(address);
+  return version !== 0 && !NON_PUBLIC.check(address, version === 6 ? 'ipv6' : 'ipv4');
+}

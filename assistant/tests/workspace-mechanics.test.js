@@ -127,6 +127,22 @@ test('design 只是写在调用里的总案，不会当成资源内容', async (
   assert.match(await createTool(ws).execute({ design: { 两难: '甲或乙' }, kind, ...data }), /^已创建 world:/);
 });
 
+test('总案把关：招牌状态没建成、没人推动或尽头没有收场时提醒；写卡片前递回旧账', async () => {
+  const ws = createWorkspace({});
+  const receipt = await createTool(ws).execute({
+    design: { 招牌状态: '世界.期限、破绽', 旧账: ['甲欠乙一条命｜三年前｜只有乙知道'] },
+    items: [world('把关'), field('world', '期限', { max: 10, default: 8 }), when('催促', '世界.期限', '<=', 5), entry('错字', { content: '他攁着门。' })],
+  });
+  assert.match(receipt, /招牌状态「破绽」没有建成字段/);
+  assert.match(receipt, /招牌状态「期限」只有 1 条 state 条目盯着/);
+  assert.match(receipt, /招牌状态「期限」没有骰子推动/);
+  assert.match(receipt, /招牌状态「期限」走到尽头（0 或 10）时没有条目收场/);
+  assert.match(receipt, /可能写错了字：「他攁着门。」/);
+  assert.match(receipt, /逐条照这份旧账.*\n- 甲欠乙一条命/);
+  const later = await ws.createMany([{ kind: 'character', data: { name: '攁老板', system_prompt: '攁老板守门。' } }, when('到期', '世界.期限', '<=', 0)]);
+  assert.doesNotMatch(later, /逐条照这份旧账|走到尽头|攁老板守门/, '已有卡片后不再递旧账；名字里的生僻字不算错字');
+});
+
 test('机制检查只管本轮新建的世界，不评判用户原有的世界', async () => {
   const { ws } = await setup('old');
   const later = createWorkspace({ worldId: ws.session.worldId });
