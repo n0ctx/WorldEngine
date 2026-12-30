@@ -137,8 +137,14 @@ async function runAgentTurn(task, { input, resumed, userMessages, emitFn, runId 
     const runStart = task.messages.length;
     emitFn({ type: SSE_EVENTS.TASK_SNAPSHOT, taskId: task.id, task: taskStore.buildTaskSnapshot(task) });
 
-    const workspace = createWorkspace({ ...task.context, worldId: resolveWorkingWorldId(task), builtWorldId: resolveBuiltWorldId(task) });
+    const workspace = createWorkspace({
+      ...task.context,
+      worldId: resolveWorkingWorldId(task),
+      builtWorldId: resolveBuiltWorldId(task),
+      userText: () => task.messages.filter((msg) => msg.role === 'user').map((msg) => msg.content).join('\n'),
+    });
     const tools = buildWrappedTools(workspace, emitFn, {
+      signal: taskStore.getAbortSignal(task.id),
       cancelCheck: () => task.status === 'cancelled',
       onCancelLog: (tool) => log.warn(`TOOL_CANCELLED_MID_FLIGHT  ${formatMeta({ runId, taskId: task.id, tool })}`),
     });

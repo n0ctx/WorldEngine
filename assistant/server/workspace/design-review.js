@@ -1,10 +1,28 @@
 // 按模型自己写的总案把关：招牌机制有没有真的做出来，旧账在各张卡片里有没有走样，文字里有没有生造的字。
 
-const list = (value) => (Array.isArray(value) ? value : String(value ?? '').split(/[、,，\n]/)).map((v) => String(v).trim()).filter(Boolean);
-const bare = (label) => label.replace(/^(世界|玩家|角色)\./, '');
+const asText = (value) => (Array.isArray(value) ? value.join('、') : String(value ?? ''));
+const flatRow = (row) => (row && typeof row === 'object' ? Object.values(row).flat().join('｜') : String(row ?? '')).trim();
 
-const ledgerOf = (design) => (Array.isArray(design?.旧账) ? design.旧账 : String(design?.旧账 ?? '').split('\n'))
-  .map((row) => (typeof row === 'string' ? row.trim() : JSON.stringify(row))).filter(Boolean);
+// 从「期限（世界层）和 世界.破绽」这类写法里认出字段；剩下的短词是没建出来的
+function signatureFields(design, fields) {
+  let rest = asText(design?.招牌状态);
+  const found = [];
+  for (const field of [...fields].sort((a, b) => b.label.length - a.label.length)) {
+    if (!rest.includes(field.label)) continue;
+    found.push(field);
+    rest = rest.replaceAll(field.label, '\u0000');
+  }
+  const missing = rest.replace(/[（(][^（()）]*[)）]/g, '').split(/[、;；/\n]/)
+    .map((part) => part.trim().replace(/^(世界|玩家|角色)\./, ''))
+    .filter((part) => /^[\u3400-\u9fff]{2,8}$/.test(part));
+  return { found, missing };
+}
+
+function ledgerOf(design) {
+  const { 旧账: ledger } = design ?? {};
+  const rows = typeof ledger === 'string' ? ledger.split('\n') : [ledger ?? []].flat();
+  return rows.map(flatRow).filter(Boolean);
+}
 
 // GB2312 收了日常用到的全部简体字。模型写错字时常落在它外面，如「攁」「卐」。
 const COMMON = (() => {
@@ -29,14 +47,15 @@ function rareWords(texts, names) {
 
 // 招牌状态要同时被骰子推动、被条目盯着，数值型的还要在尽头有人收场
 function signatureProblems(design, { fields, dice, conditions }) {
-  return list(design?.招牌状态).map(bare).flatMap((label) => {
-    const field = fields.find((f) => f.label === label);
-    if (!field) return [`总案的招牌状态「${label}」没有建成字段 → 建出来，或改掉总案里没用上的机制`];
+  const { found, missing } = signatureFields(design, fields);
+  const unbuilt = missing.map((label) => `总案的招牌状态「${label}」没有建成字段 → 建出来；不需要就用 create 只传 design 改掉「招牌状态」`);
+  return [...unbuilt, ...found.flatMap((field) => {
+    const { label } = field;
     const watching = conditions.filter((c) => c.target_field === field.name);
     const atEnd = watching.some((c) => {
       const span = field.max - field.min;
       const value = Number(c.value);
-      return (/^>/.test(c.operator) && value >= field.max - span * 0.1) || (/^<|^=$/.test(c.operator) && value <= field.min + span * 0.1);
+      return (/^>|^=$/.test(c.operator) && value >= field.max - span * 0.1) || (/^<|^=$/.test(c.operator) && value <= field.min + span * 0.1);
     });
     const bounded = field.type === 'number' && field.min != null && field.max != null;
     return [
@@ -44,22 +63,10 @@ function signatureProblems(design, { fields, dice, conditions }) {
       !dice.some((d) => d.text.includes(label)) && `招牌状态「${label}」没有骰子推动 → 写进骰子后果`,
       bounded && watching.length > 0 && !atEnd && `招牌状态「${label}」走到尽头（${field.min} 或 ${field.max}）时没有条目收场 → 加一条写结局`,
     ].filter(Boolean);
-  });
+  })];
 }
 
-export function designProblems(design, parts) {
-  const { entries, dice, personas, characters } = parts;
-  const cards = [...personas, ...characters];
-  const rare = rareWords(
-    [...entries.map((e) => e.content), ...dice.map((d) => d.text), ...cards.flatMap((c) => [c.system_prompt, c.post_prompt, c.first_message])],
-    [...cards.map((c) => c.name), ...entries.map((e) => e.title)],
-  );
-  return [
-    ...signatureProblems(design, parts),
-    personas.length > 1 && `有 ${personas.length} 张玩家卡（${personas.map((p) => `persona:${p.id} ${p.name}`).join('、')}）；用户没要多张时，把内容合到一张再删掉多余的`,
-    rare.length > 0 && `可能写错了字：${rare.map((r) => `「${r}」`).join('')} → 用 edit 改正，确实是这个字就不用管`,
-  ].filter(Boolean);
-}
+export const designProblems = (design, parts) => signatureProblems(design, parts);
 
 /** 写卡片之前，把旧账原样递回来：隔了几千字，模型容易把谁欠谁写反。 */
 export function ledgerReminder(design, { characters }) {
@@ -68,15 +75,34 @@ export function ledgerReminder(design, { characters }) {
   return `写卡片时逐条照这份旧账，双方卡片的说法要对得上：\n${rows.map((row) => `- ${row}`).join('\n')}`;
 }
 
-/** 结构都齐了以后，请模型对照旧账通读一次。 */
-export function finalReading(design) {
-  const rows = ledgerOf(design);
-  if (rows.length === 0) return '';
+// 模型刚写的全部正文，带 ref 和字段名，照着就能 edit
+function proseOf({ entries, dice, personas, characters }) {
+  const card = (kind) => (c) => ['system_prompt', 'first_message', 'post_prompt'].filter((key) => c[key]?.trim()).map((key) => [`${kind}:${c.id} ${key}`, c[key]]);
   return [
-    '回复用户前通读一次你刚写的全部内容（凭上文即可，不用再 read），有问题用一次 update 或 edit 改好，没有就直接回复：',
-    ...rows.map((row) => `- 旧账「${row}」：双方卡片、条目、开场白里，谁做的、谁知道、哪年、东西在谁手里，说法一致吗`),
+    ...entries.map((e) => [`entry:${e.id} content`, `${e.title}｜${e.content}`]),
+    ...dice.flatMap((d) => d.prompts.map(([points, prompt]) => [`dice:${d.id} bands.${points}`, prompt])),
+    ...personas.flatMap(card('persona')),
+    ...characters.flatMap(card('character')),
+  ];
+}
+
+export const PROOF_HEADER = '回复用户前校对一次。';
+
+/** 结构都齐了以后，把正文原样递回去校对一次：只说「凭上文通读」时，模型并不会真的重看。 */
+export function finalReading(design, parts) {
+  if (!design) return '';
+  const { personas, characters, entries } = parts;
+  const prose = proseOf(parts);
+  const rare = rareWords(prose.map(([, text]) => text), [...personas, ...characters].map((c) => c.name).concat(entries.map((e) => e.title)));
+  return [
+    `${PROOF_HEADER}下面是已写入的全部正文，像编辑审别人的稿子那样逐句读，把问题收齐，用一次 edit（items 可同时改多个资源）改好，没有问题才直接回复：`,
+    '- 错字、生造的词、读不通的半句话：长文里常有同音或形近的字写错，逐句找，整句改成通顺的话',
+    ...(rare.length > 0 ? [`- 这几处的字很少见，多半写错了：${rare.map((r) => `「${r}」`).join('')}`] : []),
+    ...ledgerOf(design).map((row) => `- 旧账「${row}」：双方卡片、条目、开场白里，谁做的、谁知道、哪年、东西在谁手里，说法一致吗`),
     '- {{user}} 自己做过、收到过的事，有没有写成“尚不知情”',
-    '- 年龄和出生日期、钱的单位、地点和时间前后对得上吗',
-    '- 有没有读不通的句子',
+    '- 年龄和出生日期、钱的单位、期限和开场日期前后对得上吗',
+    ...(personas.length > 1 ? [`- 现在有 ${personas.length} 张玩家卡（${personas.map((p) => `persona:${p.id} ${p.name}`).join('、')}）；用户没要多张时，把内容合到一张再删掉多余的`] : []),
+    '',
+    ...prose.map(([ref, text]) => `[${ref}]\n${text}`),
   ].join('\n');
 }

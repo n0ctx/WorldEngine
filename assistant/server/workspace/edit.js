@@ -1,5 +1,6 @@
 // 局部替换：把资源某个文本字段里的一段原文换成新文本，一次调用可对同一资源做多处替换。
 
+import { PartialBatchError } from './batch.js';
 import { fail } from './common.js';
 import { parseRef } from './refs.js';
 import { editableFieldName, readEditableText } from './editable-text.js';
@@ -45,30 +46,62 @@ function applyEdit(text, edit, refText) {
   return result;
 }
 
-/** edits: [{ field, old_text, new_text, replace_all? }]，按顺序套用，全部匹配上才写一次。 */
-export async function editWorkspaceResource(session, rawRef, edits) {
-  const ref = parseRef(rawRef);
-  if (ref.list || ref.kind === 'doc') fail('edit 需要可修改的单个资源 ref');
-  if (!Array.isArray(edits) || edits.length === 0) fail('edits 必须是非空数组');
-  if (edits.length > MAX_EDITS) fail(`一次最多 ${MAX_EDITS} 处替换，收到 ${edits.length} 处；请拆成多次调用（未写入任何内容）`);
-
+// 同一资源的多处替换按顺序套用，返回 { data, notes, replaced, failures }；还不写库。
+// 各处替换多是互不相干的错字，一处对不上不连累其余的。
+function planEdits(session, ref, edits) {
   // 换行统一成 LF 再匹配；原文用 CRLF 的字段写回时恢复，保持原有风格。
   const fields = new Map();
-  const notes = [];
-  let replaced = 0;
-  const normalized = edits.map((raw, index) => normalizeEdit(raw, ref.kind, index, edits.length));
-  for (const edit of normalized) {
-    if (!fields.has(edit.field)) fields.set(edit.field, openField(ref, session, edit.field));
-    const state = fields.get(edit.field);
-    const result = applyEdit(state.text, edit, ref.text);
-    state.text = result.text;
-    replaced += result.count;
-    if (result.note) notes.push(`${edit.where || `${edit.field}：`}${result.note}才匹配上`);
-  }
+  const plan = { data: {}, notes: [], failures: [], replaced: 0 };
+  edits.forEach((raw, index) => {
+    try {
+      const edit = normalizeEdit(raw, ref.kind, index, edits.length);
+      const state = fields.get(edit.field) ?? openField(ref, session, edit.field);
+      const result = applyEdit(state.text, edit, ref.text);
+      fields.set(edit.field, { ...state, text: result.text });
+      plan.replaced += result.count;
+      if (result.note) plan.notes.push(`${edit.where || `${edit.field}：`}${result.note}才匹配上`);
+    } catch (err) {
+      plan.failures.push(err.message);
+    }
+  });
+  for (const [field, state] of fields) setPath(plan.data, field, state.crlf ? state.text.replace(/\n/g, '\r\n') : state.text);
+  return plan;
+}
 
-  const data = {};
-  for (const [field, state] of fields) setPath(data, field, state.crlf ? state.text.replace(/\n/g, '\r\n') : state.text);
-  const receipt = await updateWorkspaceResources(session, [{ ref: rawRef, data }]);
-  const detail = [replaced > 1 ? `替换 ${replaced} 处` : null, ...notes].filter(Boolean).join('；');
-  return detail ? `${receipt}（${detail}）` : receipt;
+function editableRef(rawRef) {
+  const ref = parseRef(rawRef);
+  if (ref.list || ref.kind === 'doc') fail('edit 需要可修改的单个资源 ref');
+  return ref;
+}
+
+function assertGroups(groups) {
+  if (groups.length === 0 || groups.some(({ edits }) => !Array.isArray(edits) || edits.length === 0)) fail('edits 必须是非空数组');
+  const total = groups.reduce((sum, { edits }) => sum + edits.length, 0);
+  if (total > MAX_EDITS) fail(`一次最多 ${MAX_EDITS} 处替换，收到 ${total} 处；请拆成多次调用（未写入任何内容）`);
+}
+
+/**
+ * groups: [{ ref, edits: [{ field, old_text, new_text, replace_all? }] }]。对得上的写入，对不上的逐处退回。
+ * 一个资源写完再读下一个：同一张卡可能用 persona 和 persona:<id> 两种写法各出现一次，后面的要接着前面的结果改。
+ */
+export async function editWorkspaceResources(session, groups) {
+  assertGroups(groups);
+  const done = [];
+  const failures = [];
+  for (const { ref: rawRef, edits } of groups) {
+    const name = groups.length > 1 ? `${rawRef} ` : '';
+    try {
+      const plan = planEdits(session, editableRef(rawRef), edits);
+      failures.push(...plan.failures.map((row) => `${name}${row}`));
+      if (plan.replaced === 0) continue;
+      const receipt = await updateWorkspaceResources(session, [{ ref: rawRef, data: plan.data }]);
+      const detail = [plan.replaced > 1 ? `替换 ${plan.replaced} 处` : null, ...plan.notes].filter(Boolean).join('；');
+      done.push(detail ? `${receipt}（${detail}）` : receipt);
+    } catch (err) {
+      failures.push(`${name}${err.message}`);
+    }
+  }
+  if (done.length === 0) fail(failures.join('；'));
+  if (failures.length === 0) return done.join('；');
+  throw new PartialBatchError(`${done.join('；')}。还有 ${failures.length} 处没改成，其余已写入，不要重发：${failures.join('；')}`);
 }

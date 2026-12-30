@@ -1,8 +1,8 @@
 // 网页转正文、按问题挑段落、判断结果是否沾边。
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', middot: '·', hellip: '…', mdash: '—', ndash: '–', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’' };
-const NOISE = /<(script|style|noscript|svg|nav|header|footer|aside|form|iframe|template|button|select)\b[\s\S]*?<\/\1\s*>|<!--[\s\S]*?-->/gi;
-const BLOCK = /<\/?(p|div|section|article|li|ul|ol|h[1-6]|tr|table|br|blockquote|pre|dd|dt|main)\b[^>]*>/gi;
+const NOISE = new Set(['script', 'style', 'noscript', 'svg', 'nav', 'header', 'footer', 'aside', 'form', 'iframe', 'template', 'button', 'select']);
+const BLOCK = new Set(['p', 'div', 'section', 'article', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'tr', 'table', 'br', 'blockquote', 'pre', 'dd', 'dt', 'main']);
 const MIN_LINE = 12;
 
 export function decodeEntities(text) {
@@ -13,19 +13,79 @@ export function decodeEntities(text) {
   });
 }
 
-export const plainText = (html) => decodeEntities(String(html ?? '').replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+export const plainText = (html) => decodeEntities(String(html ?? '').replace(/<[^<>]*>/g, '')).replace(/\s+/g, ' ').trim();
 
-export function titleOf(html) {
-  return plainText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]);
+// 从头到尾只扫一遍。网页内容不可信：用回溯的正则去配对标签，一个写坏的页面就能让服务卡上几分钟。
+class Scanner {
+  constructor(html) {
+    this.html = html;
+    this.lower = html.replace(/[A-Z]+/g, (run) => run.toLowerCase());
+    this.unclosed = new Set();
+    this.text = '';
+    this.title = '';
+    this.main = null;
+  }
+
+  // 返回结束标签的位置；某种标签后面再也没有结束标签时记下来，不重复找
+  closing(name, from) {
+    if (this.unclosed.has(name)) return -1;
+    const at = this.lower.indexOf(`</${name}`, from);
+    if (at < 0) this.unclosed.add(name);
+    return at;
+  }
+
+  // 正文区从第一个 article / main 开始，到同名的最后一个结束标签为止
+  markMain(name, isClosing) {
+    if (!isClosing) this.main ??= { name, start: this.text.length, end: null };
+    else if (this.main?.name === name) this.main.end = this.text.length;
+  }
+
+  // 处理 start 处的标签，返回接着往下扫的位置
+  tag(start) {
+    if (this.lower.startsWith('<!--', start)) {
+      const end = this.lower.indexOf('-->', start + 4);
+      return end < 0 ? this.html.length : end + 3;
+    }
+    const isClosing = this.lower[start + 1] === '/';
+    const nameStart = start + (isClosing ? 2 : 1);
+    const name = /^[a-z][a-z0-9]*/.exec(this.lower.slice(nameStart, nameStart + 12))?.[0];
+    if (!name && this.lower[start + 1] !== '!') {
+      this.text += '<';
+      return start + 1;
+    }
+    const end = this.html.indexOf('>', nameStart);
+    if (end < 0) return this.html.length;
+    if (!isClosing && (name === 'title' || NOISE.has(name))) {
+      const close = this.closing(name, end);
+      if (close >= 0) {
+        if (name === 'title') this.title ||= this.html.slice(end + 1, close);
+        const after = this.html.indexOf('>', close);
+        return after < 0 ? this.html.length : after + 1;
+      }
+    }
+    if (BLOCK.has(name)) this.text += '\n';
+    if (name === 'article' || name === 'main') this.markMain(name, isClosing);
+    return end + 1;
+  }
+
+  run() {
+    let at = 0;
+    while (at < this.html.length) {
+      const next = this.html.indexOf('<', at);
+      this.text += this.html.slice(at, next < 0 ? this.html.length : next).replace(/\s+/g, ' ');
+      if (next < 0) break;
+      at = this.tag(next);
+    }
+    return this;
+  }
 }
 
-/** 去掉导航、脚本等，每个段落一行；太短的行多是菜单和按钮，丢掉。 */
-export function articleText(html) {
-  const clean = html.replace(NOISE, ' ');
-  const main = /<(article|main)\b[^>]*>([\s\S]*)<\/\1>/i.exec(clean)?.[2];
-  const lines = (source) => source.replace(/\s+/g, ' ').replace(BLOCK, '\n').split('\n').map(plainText).filter((line) => line.length >= MIN_LINE);
-  const picked = main ? lines(main) : [];
-  return (picked.join('').length > 300 ? picked : lines(clean)).join('\n');
+/** 返回 { title, body }。去掉导航、脚本等，每个段落一行；太短的行多是菜单和按钮，丢掉。 */
+export function readHtml(html) {
+  const { text, title, main } = new Scanner(html).run();
+  const lines = (source) => source.split('\n').map((line) => decodeEntities(line).replace(/\s+/g, ' ').trim()).filter((line) => line.length >= MIN_LINE);
+  const picked = main?.end ? lines(text.slice(main.start, main.end)) : [];
+  return { title: plainText(title), body: (picked.join('').length > 300 ? picked : lines(text)).join('\n') };
 }
 
 // 中文按相邻两字、西文按单词，够用来比较沾不沾边，不必引入分词

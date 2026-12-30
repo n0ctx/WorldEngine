@@ -3,6 +3,7 @@
 // 包装工具 execute：统一发 tool_call_started / tool_call_completed SSE 事件，
 // 并注入 cancel 闸门（前端 /cancel 后中断工具循环）。
 
+import { PROOF_HEADER } from '../workspace/index.js';
 import { randomUUID } from 'node:crypto';
 
 import { ToolLoopCancelledError } from '../../../backend/llm/tool-loop-control.js';
@@ -47,9 +48,9 @@ export function wrapToolEvents(tool, emitFn, opts = {}) {
           toolName: name,
           callId,
           success: !failed,
-          error: failed ? (result.error ?? 'tool failed') : undefined,
+          error: failed ? withoutProof(result.error ?? 'tool failed') : undefined,
           partial: failed && result.partial === true ? true : undefined,
-          result: !failed && tool.recordResult ? result : undefined,
+          result: !failed && tool.recordResult ? withoutProof(result) : undefined,
         });
         return result;
       } catch (err) {
@@ -61,6 +62,9 @@ export function wrapToolEvents(tool, emitFn, opts = {}) {
     },
   };
 }
+
+// 校对用的全文只给模型当场看，不随回执存进任务、带到下一轮
+const withoutProof = (text) => String(text).split(PROOF_HEADER)[0].trimEnd();
 
 function safeDescribe(describe, args) {
   try {

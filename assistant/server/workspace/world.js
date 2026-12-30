@@ -85,7 +85,6 @@ export function planCreateWorld(session, data) {
     updateWorldProfileDefaults(world.id, profileDefaults);
     session.worldId = world.id;
     session.builtWorldId = world.id;
-    session.reviewWorldId = world.id;
     return `已创建 world:${world.id}（${world.name}），之后的操作默认作用于这个世界。新世界已自带默认状态字段，read("world") 可查看`;
   };
 }

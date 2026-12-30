@@ -12,7 +12,7 @@ import { listDice } from '../../../backend/services/dice.js';
 
 import { cardGaps, castProblems, leftoverPlaceholders } from './card-gaps.js';
 import { designProblems, finalReading, ledgerReminder } from './design-review.js';
-import { oddsWarnings } from './dice.js';
+import { bandsView, oddsWarnings } from './dice.js';
 import { listFieldRows } from './fields.js';
 
 const SCOPES = { world: '世界', persona: '玩家', character: '角色' };
@@ -24,6 +24,7 @@ function loadAttitudes(worldId, characters) {
   const values = getCharacterStateValuesByCharacterIds(characters.map((c) => c.id));
   return listFieldRows(worldId, 'character').filter((row) => row.type === 'number').map((row) => ({
     label: row.label,
+    max: row.max_value,
     values: characters.map((c) => {
       const saved = values[c.id].find((v) => v.field_key === row.field_key)?.default_value_json;
       return String(saved ?? row.default_value);
@@ -37,6 +38,8 @@ function loadParts(worldId) {
     .map((row) => ({ name: `${scope}.${row.label}`, label: row.label, type: row.type, min: row.min_value, max: row.max_value, moves: row.update_mode === 'llm_auto', rule: row.update_instruction ?? '' })))
     .filter((field) => !BUILT_IN.has(field.name));
   const dice = listDice(worldId).map((die) => ({
+    id: die.id,
+    prompts: Object.entries(bandsView(die.bands)),
     warnings: oddsWarnings(die),
     name: die.name,
     manual: die.trigger_mode === 'manual',
@@ -54,7 +57,7 @@ function loadParts(worldId) {
   };
 }
 
-function missingParts({ entries, dice, personas, characters }) {
+function missingParts({ entries, fields, dice, personas, characters }) {
   const count = (type) => entries.filter((e) => e.trigger_type === type).length;
   const checks = [
     [count('always') > 0, 'always 条目（前提与当前局势）'],
@@ -63,6 +66,7 @@ function missingParts({ entries, dice, personas, characters }) {
     [count('state') > 0, 'state 条目（状态到阈值时的新处境）'],
     [dice.some((d) => d.manual), 'manual 骰子（玩家行动的成败）'],
     [dice.some((d) => !d.manual), 'auto 骰子（不请自来的意外）'],
+    [fields.filter((f) => f.name.startsWith('玩家.')).length > 1, '至少两个玩家层状态（一个会耗尽，一个靠它掷骰）'],
     [personas.length > 0, '玩家卡'],
     [characters.length > 0, '角色卡'],
   ];
@@ -97,7 +101,7 @@ function mechanicsNote(worldId, session) {
   const missing = missingParts(parts);
   const problems = [...brokenLinks(parts), ...castProblems(parts), ...leftoverPlaceholders(parts), ...designProblems(design, parts), ...cardGaps(worldId, parts)];
   if (missing.length === 0 && problems.length === 0) {
-    const reading = session.finalReadingAsked ? '' : finalReading(design);
+    const reading = session.finalReadingAsked ? '' : finalReading(design, parts);
     session.finalReadingAsked = true;
     return ['\n机制检查：通过', reading].filter(Boolean).join('\n');
   }

@@ -40,8 +40,8 @@ test('edit：同一资源一次改多处，replace_all 换掉全部出现处', a
   assert.equal(JSON.parse(ws.read(ref)).description, '关于沈渡');
 });
 
-test('edit：有一处对不上时整次不写，并指出是第几处', async () => {
-  const ws = await newWorld('edit-atomic');
+test('edit：有一处对不上时其余照写，并指出是第几处；全对不上时报错且不写', async () => {
+  const ws = await newWorld('edit-partial');
   const ref = await newEntry(ws, '阿澈住在城南。阿澈每日采药。');
 
   await assert.rejects(
@@ -49,13 +49,15 @@ test('edit：有一处对不上时整次不写，并指出是第几处', async (
       { field: 'content', old_text: '城南', new_text: '城北' },
       { field: 'content', old_text: '阿澈', new_text: '沈渡' },
     ]),
-    /第 2 处：old_text 在 content 中出现 2 次；多带一些上下文使其唯一，或加 replace_all: true/,
+    (err) => err.partial === true && /还有 1 处没改成.*第 2 处：old_text 在 content 中出现 2 次；多带一些上下文使其唯一，或加 replace_all: true/.test(err.message),
   );
-  assert.equal(contentOf(ws, ref), '阿澈住在城南。阿澈每日采药。');
+  assert.equal(contentOf(ws, ref), '阿澈住在城北。阿澈每日采药。');
+  await assert.rejects(() => ws.editMany(ref, [{ field: 'content', old_text: '城南', new_text: 'x' }, { field: 'body', old_text: '城北', new_text: 'x' }]), (err) => !err.partial && /第 1 处.*没有文本字段 body/.test(err.message));
+  assert.equal(contentOf(ws, ref), '阿澈住在城北。阿澈每日采药。');
   await assert.rejects(() => ws.editMany(ref, []), /edits 必须是非空数组/);
   await assert.rejects(
-    () => ws.editMany(ref, Array.from({ length: 21 }, () => ({ field: 'content', old_text: '阿', new_text: '啊' }))),
-    /一次最多 20 处替换/,
+    () => ws.editMany(ref, Array.from({ length: 61 }, () => ({ field: 'content', old_text: '阿', new_text: '啊' }))),
+    /一次最多 60 处替换/,
   );
 });
 

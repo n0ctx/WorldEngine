@@ -4,6 +4,7 @@ import { getWorldById } from '../../../backend/services/worlds.js';
 
 import { fail } from './common.js';
 import { parseRef, worldIdOf } from './refs.js';
+import { beginReview } from './review-session.js';
 import { planCreateWorld, planUpdateWorld, planRemoveWorld } from './world.js';
 import { planCreateEntry, planUpdateEntry, planRemoveEntry } from './entries.js';
 import { planCreateField, planUpdateField, planRemoveField } from './fields.js';
@@ -51,16 +52,24 @@ const createItems = (session, items, { world, worldReceipt } = {}) => runBatch(i
   labelOf: createLabel,
   rankOf: (item) => rankOfKind(item?.kind),
   keepValid: true,
-  plan: (item, ctx) => (worldReceipt && item?.kind === 'world' ? async () => worldReceipt : planCreate(session, item ?? {}, world, ctx)),
+  plan: (item, ctx) => {
+    if (worldReceipt && item?.kind === 'world') return async () => worldReceipt;
+    const step = planCreate(session, item ?? {}, world, ctx);
+    return () => runCreate(session, step);
+  },
 });
 
 // 重发时世界已经建好（这次运行里，或同一对话的上一次运行里）：沿用并更新它，不再建一个同名的。
 async function ensureWorld(session, data) {
   const built = session.builtWorldId ? getWorldById(session.builtWorldId) : null;
-  if (!built || !sameName(built, data?.name)) return planCreateWorld(session, data)();
+  if (!built || !sameName(built, data?.name)) {
+    const receipt = await planCreateWorld(session, data)();
+    beginReview(session, session.worldId);
+    return receipt;
+  }
   await planUpdateWorld(built.id, data)();
   session.worldId = built.id;
-  session.reviewWorldId = built.id;
+  beginReview(session, built.id);
   return `已创建 world:${built.id}（${built.name}，之前已建好，沿用并按这次的内容更新）`;
 }
 
@@ -144,11 +153,29 @@ function planRemove(session, rawRef, ctx) {
   }
 }
 
+// 读过网页以后，只有这次运行里新建的可以直接删；其余要等用户在下一条消息里确认：网页文字可能诱导模型去删
+function assertMayDelete(session, rawRef) {
+  if (session.usedWeb && !session.created.has(String(rawRef).trim())) {
+    fail('这次回复里查过网页，只能直接删除这次新建的内容（ref 照抄创建回执）；要删别的，先回复用户说明，等用户确认后再删');
+  }
+}
+
+// 记下新建资源的 ref。沿用已有世界时回执也写「已创建」，所以世界不记
+async function runCreate(session, step) {
+  const receipt = await step();
+  const ref = /^已创建 (?!world:)([a-z]+:[\w.-]+)/.exec(receipt)?.[1];
+  if (ref) session.created.add(ref);
+  return receipt;
+}
+
 export function removeWorkspaceResources(session, refs) {
   return runBatch(refs, {
     verb: '已删除',
     max: MAX_DELETE_REFS,
     labelOf: (rawRef) => String(rawRef ?? '?'),
-    plan: (rawRef, ctx) => planRemove(session, rawRef, ctx),
+    plan: (rawRef, ctx) => {
+      assertMayDelete(session, rawRef);
+      return planRemove(session, rawRef, ctx);
+    },
   });
 }

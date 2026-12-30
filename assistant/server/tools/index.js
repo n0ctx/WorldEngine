@@ -75,6 +75,20 @@ function describeBatch(kinds) {
   return { summary: targets.map((kind) => `${kind}×${counts.get(kind)}`).join(' '), target: targets[0], targets };
 }
 
+// 按资源归拢替换。ref 写在顶层、每个 items 上或每处 edits 上都认。
+function editGroups({ ref, edits, items, ...single }) {
+  const rows = [parsed(items) ?? []].flat();
+  const listed = rows.length > 0 ? rows : [parsed(edits) ?? single].flat();
+  const groups = new Map();
+  for (const row of listed) {
+    for (const edit of [parsed(row?.edits) ?? row].flat()) {
+      const target = edit?.ref ?? row?.ref ?? ref;
+      groups.set(target, [...(groups.get(target) ?? []), edit]);
+    }
+  }
+  return [...groups].map(([target, list]) => ({ ref: target, edits: list }));
+}
+
 function defineTool(name, description, properties, required, run, describe) {
   return {
     type: 'function',
@@ -101,7 +115,20 @@ const ITEMS_SCHEMA = (itemProperties, required, description) => ({
   type: 'array', description, items: { type: 'object', properties: itemProperties, required },
 });
 
-export function buildTools(workspace) {
+// 总案和要建的内容可以同一次给，也可以只给总案（改总案）
+function createWithDesign(workspace, args) {
+  // 总案只作参考，写坏了也不连累要建的内容
+  const { value: design } = parseJsonArg(args.design);
+  const items = parsed(args.items);
+  const hasDesign = design && typeof design === 'object' && !Array.isArray(design);
+  if (hasDesign) workspace.setDesign(design, args.kind === 'world' || [items ?? []].flat().some((item) => item?.kind === 'world'));
+  const data = dataOf(args, ['kind', 'world', 'items', 'design']);
+  if (hasDesign && items === undefined && args.kind === undefined && data === undefined) return workspace.reviseDesign();
+  if (items !== undefined) return workspace.createMany(items, args.world);
+  return workspace.create(args.kind, data, args.world);
+}
+
+export function buildTools(workspace, { signal } = {}) {
   return [
     defineTool(
       'read',
@@ -128,7 +155,7 @@ export function buildTools(workspace) {
       {
         design: {
           type: 'object',
-          description: '从零搭世界时先写的总案，写法见 doc:design；不会存进世界，只用来定方向和核对',
+          description: '从零搭世界时先写的总案，写法见 doc:design；不会存进世界，只用来定方向和核对。之后要改总案，只传 design 里改动的项',
           properties: DESIGN_SCHEMA,
         },
         kind: { type: 'string', enum: CREATE_KINDS },
@@ -141,16 +168,10 @@ export function buildTools(workspace) {
         world: { type: 'string', description: '建在哪个世界，省略则为当前世界' },
       },
       [],
-      (args) => {
-        const design = parsed(args.design);
-        if (design && typeof design === 'object') workspace.setDesign(design);
-        const items = parsed(args.items);
-        if (items !== undefined) return workspace.createMany(items, args.world);
-        return workspace.create(args.kind, dataOf(args, ['kind', 'world', 'items', 'design']), args.world);
-      },
+      (args) => createWithDesign(workspace, args),
       ({ kind, data, items }) => (items !== undefined
         ? describeBatch(parsed(items).map((item) => item.kind))
-        : { summary: `${kind} ${label(parsed(data))}`.trim(), target: kind }),
+        : { summary: kind ? `${kind} ${label(parsed(data))}`.trim() : '总案', target: kind }),
     ),
     defineTool(
       'update',
@@ -175,7 +196,7 @@ export function buildTools(workspace) {
     defineTool(
       'edit',
       '替换资源某个长文本字段里的一段原文（如 content、system_prompt、first_message；CSS 片段的正文字段也叫 content）。'
-        + 'old_text 照抄原文，默认必须只出现一次；要把所有出现处都换掉加 replace_all: true。同一资源改多处写 edits，全部匹配上才写入。字段目前为空时用 update。',
+        + 'old_text 照抄原文，默认必须只出现一次；要把所有出现处都换掉加 replace_all: true。同一资源改多处写 edits；一次改多个资源写 items: [{ ref, edits }]。对得上的写入，对不上的逐处退回，只需重发退回的。字段目前为空时用 update。',
       {
         ref: { type: 'string' },
         field: { type: 'string', description: '文本字段名；档案与全局设置可写点路径，如 profile.出身、骰子某一档的 bands.1-5、writing.global_system_prompt' },
@@ -185,12 +206,16 @@ export function buildTools(workspace) {
         edits: ITEMS_SCHEMA(
           { field: { type: 'string' }, old_text: { type: 'string' }, new_text: { type: 'string' }, replace_all: { type: 'boolean' } },
           ['field', 'old_text', 'new_text'],
-          '同一资源改多处：[{ field, old_text, new_text }, …]，最多 20 处',
+          '同一资源改多处：[{ field, old_text, new_text }, …]',
         ),
+        items: { type: 'array', items: { type: 'object' }, description: '一次改多个资源：[{ ref, edits: [{ field, old_text, new_text }] }, …]' },
       },
-      ['ref'],
-      ({ ref, edits, ...single }) => workspace.editMany(ref, edits !== undefined ? parsed(edits) : [single]),
-      ({ ref, field, edits }) => ({ summary: `${ref} ${edits !== undefined ? '' : field ?? ''}`.trim(), target: kindOf(ref) }),
+      [],
+      (args) => workspace.editAll(editGroups(args)),
+      (args) => {
+        const refs = [...new Set(editGroups(args).map((group) => group.ref))];
+        return refs.length > 1 ? describeBatch(refs.map(kindOf)) : { summary: `${refs[0]} ${args.field ?? ''}`.trim(), target: kindOf(refs[0]) };
+      },
     ),
     defineTool(
       'set_state',
@@ -240,10 +265,10 @@ export function buildTools(workspace) {
       ({ query, kinds, world, limit, offset }) => workspace.find(query, { kinds: parsed(kinds), world, limit: Number(limit) || undefined, offset: Number(offset) || 0 }),
       ({ query }) => ({ summary: query }),
     ),
-    ...buildWebTools(defineTool, parsed),
+    ...buildWebTools(defineTool, parsed, { session: workspace.session, signal }),
   ];
 }
 
 export function buildWrappedTools(workspace, emitFn, opts = {}) {
-  return buildTools(workspace).map((tool) => wrapToolEvents(tool, emitFn, opts));
+  return buildTools(workspace, opts).map((tool) => wrapToolEvents(tool, emitFn, opts));
 }

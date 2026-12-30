@@ -6,7 +6,7 @@
 
 import { fail } from './common.js';
 
-class PartialBatchError extends Error {
+export class PartialBatchError extends Error {
   constructor(message) {
     super(message);
     this.name = 'PartialBatchError';
