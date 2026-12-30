@@ -139,8 +139,8 @@ test('minimax-coding 强度档 → adaptive + output_config.effort（M3.1 Flash�
 });
 
 test('minimax-coding 必须思考的 M4 / M3.1 Flash 把关闭改为低档，DeepSeek-Flash 可关闭', async () => {
-  for (const model of ['MiniMax-M4', 'MiniMax-M3.1-Flash']) {
-    const body = await captureBody({ ...minimaxConfig, model, thinking_level: 'thinking_disabled' });
+  for (const [provider, model] of [['minimax-coding', 'MiniMax-M4'], ['minimax-coding', 'MiniMax-M3.1-Flash'], ['minimax-coding-intl', 'MiniMax-M4']]) {
+    const body = await captureBody({ ...minimaxConfig, provider, model, thinking_level: 'thinking_disabled' });
     assert.deepEqual(body.thinking, { type: 'adaptive' });
     assert.deepEqual(body.output_config, { effort: 'low' });
   }
@@ -165,7 +165,7 @@ test('gemini 强度档 → thinkingLevel，预算档 → thinkingBudget，二者
 });
 
 test('Anthropic / Gemini 适配器：档位表里的每个档位都写出了请求字段', async () => {
-  const configs = { anthropic: anthropicConfig, gemini: geminiConfig, 'kimi-coding': kimiConfig, 'minimax-coding': minimaxConfig };
+  const configs = { anthropic: anthropicConfig, gemini: geminiConfig, 'kimi-coding': kimiConfig, 'minimax-coding': minimaxConfig, 'minimax-coding-intl': { ...minimaxConfig, provider: 'minimax-coding-intl' } };
   for (const [provider, config] of Object.entries(configs)) {
     for (const { value } of PROVIDER_THINKING_LEVELS[provider]) {
       const body = await captureBody({ ...config, thinking_level: value });

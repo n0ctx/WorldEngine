@@ -23,7 +23,7 @@ export function hashText(text) {
 }
 
 function detectAdapter(provider) {
-  if (provider === 'anthropic' || provider === 'kimi-coding' || provider === 'minimax-coding') return 'anthropic';
+  if (provider === 'anthropic' || provider === 'kimi-coding' || provider === 'minimax-coding' || provider === 'minimax-coding-intl') return 'anthropic';
   if (provider === 'gemini') return 'gemini';
   if (provider === 'ollama' || provider === 'lmstudio' || provider === 'llamacpp') return provider;
   if (provider === 'mock') return 'mock';

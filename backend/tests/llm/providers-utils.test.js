@@ -9,7 +9,7 @@ import { PROVIDER_THINKING_LEVELS, THINKING_BUDGET_HIGH } from '../../../shared/
 // ollama 走原生接口，思考字段由 ollama-native.test.js 覆盖
 const LOCAL_PROVIDERS = ['lmstudio', 'llamacpp'];
 // 这两家在 OPENAI_COMPATIBLE 集合里，但请求走 Anthropic 适配器（见 cloud-router.js），由 anthropic 的测试覆盖
-const NAMED_ADAPTER_PROVIDERS = ['kimi-coding', 'minimax-coding'];
+const NAMED_ADAPTER_PROVIDERS = ['kimi-coding', 'minimax-coding', 'minimax-coding-intl'];
 
 test('parseSSE 支持 Web ReadableStream 返回体', async () => {
   const encoder = new TextEncoder();
@@ -214,5 +214,5 @@ test('applyThinking: openai-compatible 族档位表里的每个档位都写出�
     }
   }
   // 其余走 Anthropic / Gemini 适配器或 Ollama 原生接口，由 thinking-request-body.test.js、ollama-native.test.js 逐档覆盖
-  assert.deepEqual(otherAdapters.sort(), ['anthropic', 'gemini', 'kimi-coding', 'minimax-coding', 'ollama']);
+  assert.deepEqual(otherAdapters.sort(), ['anthropic', 'gemini', 'kimi-coding', 'minimax-coding', 'minimax-coding-intl', 'ollama']);
 });

@@ -105,56 +105,39 @@ async function fetchAnthropicModels(base, apiKey, provider) {
   });
 }
 
-function getStaticCodingPlanModels(provider) {
-  switch (provider) {
-    case 'kimi-coding':
-      return [
-        'k3',
-        'k3-256k',
-        'kimi-for-coding',
-        'kimi-for-coding-highspeed',
-      ].map((id) => ({ id, ...KNOWN_PRICES.get(id) }));
-    case 'minimax-coding':
-      return [
-        'MiniMax-M4',
-        'MiniMax-M3.1-Flash',
-        'DeepSeek-Flash',
-        'MiniMax-M3',
-        'MiniMax-M2.7',
-        'MiniMax-M2.7-highspeed',
-        'MiniMax-M2.5',
-        'MiniMax-M2.5-highspeed',
-        'MiniMax-M2.1',
-        'MiniMax-M2.1-highspeed',
-        'MiniMax-M2',
-      ].map((id) => ({ id, ...KNOWN_PRICES.get(id) }));
-    // Coding Plan 只开放这两个模型（旧名由服务端改道），按周额度计费
-    case 'glm-coding':
-      return [
-        'GLM-5.3',
-        'GLM-5.3-Flash',
-      ].map((id) => ({ id, inputPrice: 0, outputPrice: 0 }));
-    case 'xiaomi':
-      return [
-        'mimo-v2.6-pro',
-        'mimo-v2.6-pro-ultraspeed',
-        'mimo-v2.6-flash',
-      ].map((id) => ({ id }));
-    // Token Plan 按套餐额度计费，没有 ultraspeed
-    case 'xiaomi-coding':
-      return [
-        'mimo-v2.6-pro',
-        'mimo-v2.6-flash',
-      ].map((id) => ({ id, inputPrice: 0, outputPrice: 0 }));
-    default:
-      return null;
-  }
-}
+const withKnownPrices = (ids) => ids.map((id) => ({ id, ...KNOWN_PRICES.get(id) }));
+const withPlanQuota = (ids) => ids.map((id) => ({ id, inputPrice: 0, outputPrice: 0 }));
+
+const MINIMAX_CODING_MODELS = withKnownPrices([
+  'MiniMax-M4',
+  'MiniMax-M3.1-Flash',
+  'DeepSeek-Flash',
+  'MiniMax-M3',
+  'MiniMax-M2.7',
+  'MiniMax-M2.7-highspeed',
+  'MiniMax-M2.5',
+  'MiniMax-M2.5-highspeed',
+  'MiniMax-M2.1',
+  'MiniMax-M2.1-highspeed',
+  'MiniMax-M2',
+]);
+
+/** 内置模型表：拉不到服务商的模型列表时使用 */
+const STATIC_MODELS = new Map([
+  ['kimi-coding', withKnownPrices(['k3', 'k3-256k', 'kimi-for-coding', 'kimi-for-coding-highspeed'])],
+  ['minimax-coding', MINIMAX_CODING_MODELS],
+  ['minimax-coding-intl', MINIMAX_CODING_MODELS],
+  // Coding Plan 只开放这两个模型（旧名由服务端改道），按周额度计费
+  ['glm-coding', withPlanQuota(['GLM-5.3', 'GLM-5.3-Flash'])],
+  ['xiaomi', ['mimo-v2.6-pro', 'mimo-v2.6-pro-ultraspeed', 'mimo-v2.6-flash'].map((id) => ({ id }))],
+  // Token Plan 按套餐额度计费，没有 ultraspeed
+  ['xiaomi-coding', withPlanQuota(['mimo-v2.6-pro', 'mimo-v2.6-flash'])],
+]);
 
 /**
  * 有静态表的 provider 中，有模型列表端点的动态拉取；无端点或无 Key 时返回空数组
  * kimi-coding 走 OpenAI 兼容协议（chat 地址 /coding 下的 /v1/models）；
- * minimax-coding 走 Anthropic 兼容协议（与 chat 同源的 /anthropic/v1/models）；
+ * minimax-coding（国内站）/ minimax-coding-intl（国际站）走 Anthropic 兼容协议（与 chat 同源的 /anthropic/v1/models）；
  * xiaomi / xiaomi-coding 走 OpenAI 兼容协议（与 chat 同源的 /v1/models，Token Plan 按订阅地区换地址）
  */
 async function fetchListedModels(provider, apiKey, baseUrl) {
@@ -163,6 +146,7 @@ async function fetchListedModels(provider, apiKey, baseUrl) {
     case 'kimi-coding':
       return fetchOpenAICompatibleModels(`${resolveFetchBaseUrl(provider, baseUrl)}/v1`, apiKey, provider);
     case 'minimax-coding':
+    case 'minimax-coding-intl':
       return fetchAnthropicModels(resolveFetchBaseUrl(provider, baseUrl), apiKey, provider);
     case 'xiaomi':
     case 'xiaomi-coding':
@@ -173,7 +157,7 @@ async function fetchListedModels(provider, apiKey, baseUrl) {
 }
 
 export async function fetchModels(provider, apiKey, baseUrl) {
-  const staticModels = getStaticCodingPlanModels(provider);
+  const staticModels = STATIC_MODELS.get(provider);
   if (staticModels) {
     // 优先动态拉取真实模型名（随会员档位与新模型上线变化），失败、无 Key 或无列表端点时回退静态表
     try {

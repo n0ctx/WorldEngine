@@ -1,4 +1,4 @@
-const ANTHROPIC_EXPLICIT_PROVIDERS = new Set(['anthropic', 'kimi-coding', 'minimax-coding']);
+const ANTHROPIC_EXPLICIT_PROVIDERS = new Set(['anthropic', 'kimi-coding', 'minimax-coding', 'minimax-coding-intl']);
 const DEEPSEEK_PREFIX_PROVIDERS = new Set(['deepseek']);
 const GEMINI_IMPLICIT_PROVIDERS = new Set(['gemini']);
 const LOCAL_OR_UNKNOWN_PROVIDERS = new Set(['ollama', 'lmstudio', 'llamacpp', 'mock']);

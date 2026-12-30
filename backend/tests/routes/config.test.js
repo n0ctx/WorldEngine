@@ -174,13 +174,13 @@ test('GET /api/config/models 对 kimi-coding 动态拉取失败时回退静态�
   }
 });
 
-test('GET /api/config/models 对 minimax-coding 有 Key 时按 Anthropic 协议动态拉取模型列表', async () => {
+for (const [provider, host] of [['minimax-coding', 'api.minimax.cn'], ['minimax-coding-intl', 'api.minimax.io']]) test(`GET /api/config/models 对 ${provider} 有 Key 时按 Anthropic 协议动态拉取模型列表`, async () => {
   const originalFetch = globalThis.fetch;
   let sentKey = null;
   globalThis.fetch = async (url, init) => {
     const target = String(url);
     if (target.startsWith('http://127.0.0.1:')) return originalFetch(url, init);
-    if (target === 'https://api.minimax.cn/anthropic/v1/models') {
+    if (target === `https://${host}/anthropic/v1/models`) {
       sentKey = init?.headers?.['x-api-key'];
       return new Response(JSON.stringify({
         data: [{ id: 'MiniMax-M3', type: 'model' }, { id: 'MiniMax-M2.7', type: 'model' }],
@@ -195,10 +195,10 @@ test('GET /api/config/models 对 minimax-coding 有 Key 时按 Anthropic 协议�
 
   ctx.sandbox.writeConfig({
     ...ctx.sandbox.readConfig(),
-    provider_keys: { 'minimax-coding': 'sk-cp-test' },
+    provider_keys: { [provider]: 'sk-cp-test' },
     llm: {
       ...ctx.sandbox.readConfig().llm,
-      provider: 'minimax-coding',
+      provider,
       model: '',
       base_url: '',
     },

@@ -9,6 +9,7 @@ export const DEFAULT_BASE_URLS = {
   'kimi-coding':   'https://api.kimi.com/coding',
   minimax:         'https://api.minimax.cn/v1',
   'minimax-coding':'https://api.minimax.cn/anthropic',
+  'minimax-coding-intl': 'https://api.minimax.io/anthropic',
   deepseek:        'https://api.deepseek.com',
   grok:            'https://api.x.ai/v1',
   siliconflow:     'https://api.siliconflow.cn/v1',

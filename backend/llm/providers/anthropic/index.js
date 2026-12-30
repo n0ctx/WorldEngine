@@ -31,11 +31,14 @@ function logUsage(config, usage) {
   }));
 }
 
+// MiniMax M Plan 的国内站与国际站：Key 不通用，协议相同
+const MINIMAX_CODING_PROVIDERS = new Set(['minimax-coding', 'minimax-coding-intl']);
+
 /**
  * 走 Anthropic 适配器的各 provider 的思考字段（只接受 shared/thinking-levels.mjs 里该 provider 列出的档位）：
  * - anthropic：强度档用 thinking.type=adaptive + output_config.effort（4.6 及以上；4.7 起不再接受 budget_tokens），
  *   预算档用 thinking.budget_tokens（4.5 及更早）
- * - minimax-coding：thinking.type adaptive / disabled，不认 budget_tokens；强度档另加 output_config.effort（M4、M3.1 Flash、DeepSeek-Flash）
+ * - minimax-coding / minimax-coding-intl：thinking.type adaptive / disabled，不认 budget_tokens；强度档另加 output_config.effort（M4、M3.1 Flash、DeepSeek-Flash）
  * - kimi-coding（K3 / K2.8 Preview）：强度档用 output_config.effort low/high/max（与 Claude Code 接入 Kimi 时一致），
  *   关闭用 thinking.type=disabled
  */
@@ -46,7 +49,7 @@ function resolveThinkingFields(config) {
   const effort = resolveThinkingEffort(level);
   if (level === 'thinking_disabled') return { thinking: { type: 'disabled' } };
   if (provider === 'kimi-coding') return { output_config: { effort } };
-  if (provider === 'minimax-coding') return { thinking: { type: 'adaptive' }, ...(effort && { output_config: { effort } }) };
+  if (MINIMAX_CODING_PROVIDERS.has(provider)) return { thinking: { type: 'adaptive' }, ...(effort && { output_config: { effort } }) };
   if (effort) return { thinking: { type: 'adaptive' }, output_config: { effort } };
   return { thinking: { type: 'enabled', budget_tokens: resolveThinkingBudget(level) } };
 }
@@ -328,7 +331,7 @@ const anthropicToolLoopProvider = {
     };
     // MiniMax 不发档位时 M4 / M3.1 Flash 按最高档思考，会挤占回复长度，工具轮也要带上用户选的档位；
     // 其余 provider 的工具轮沿用不发思考字段的做法。
-    const thinkingFields = config.provider === 'minimax-coding' ? resolveThinkingFields(config) : {};
+    const thinkingFields = MINIMAX_CODING_PROVIDERS.has(config.provider) ? resolveThinkingFields(config) : {};
     Object.assign(body, thinkingFields);
     const temperature = resolveTemperature(config, thinkingFields.thinking?.type === 'adaptive');
     if (temperature !== undefined) body.temperature = temperature;

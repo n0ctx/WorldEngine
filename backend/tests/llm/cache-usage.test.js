@@ -9,6 +9,7 @@ test('getPromptCacheStrategy 覆盖全部云端预设 provider', () => {
     ['anthropic', 'anthropic-explicit'],
     ['kimi-coding', 'anthropic-explicit'],
     ['minimax-coding', 'anthropic-explicit'],
+    ['minimax-coding-intl', 'anthropic-explicit'],
     ['openai', 'openai-prefix'],
     ['openrouter', 'openai-prefix'],
     ['glm', 'openai-prefix'],

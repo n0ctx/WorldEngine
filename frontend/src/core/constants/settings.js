@@ -21,7 +21,8 @@ export const LLM_PROVIDERS = [
   { value: 'kimi', label: 'Kimi (月之暗面)' },
   { value: 'kimi-coding', label: 'Kimi Coding Plan' },
   { value: 'minimax', label: 'MiniMax' },
-  { value: 'minimax-coding', label: 'MiniMax Coding Plan' },
+  { value: 'minimax-coding', label: 'MiniMax Coding Plan（国内）' },
+  { value: 'minimax-coding-intl', label: 'MiniMax Coding Plan（国际）' },
   { value: 'ollama', label: 'Ollama（本地）' },
   { value: 'lmstudio', label: 'LM Studio（本地）' },
   { value: 'llamacpp', label: 'llama.cpp（本地）' },
@@ -36,11 +37,17 @@ const PROVIDER_HINTS = {
     ],
   },
   'minimax-coding': {
-    summary: 'MiniMax M Plan 的国内版与国际版 Key 不通用。接口地址留空即用国内地址；国际版填 https://api.minimax.io/anthropic。',
     links: [
       { label: '打开 M Plan 文档', url: 'https://platform.minimax.cn/docs/m-plan/intro' },
       { label: '查看 Anthropic 兼容文档', url: 'https://platform.minimax.cn/docs/api-reference/text-anthropic-api' },
       { label: '打开 MiniMax 控制台', url: 'https://platform.minimax.cn/' },
+    ],
+  },
+  'minimax-coding-intl': {
+    links: [
+      { label: '打开 M Plan 文档', url: 'https://platform.minimax.io/docs/m-plan/intro' },
+      { label: '查看 Anthropic 兼容文档', url: 'https://platform.minimax.io/docs/api-reference/text-anthropic-api' },
+      { label: '打开 MiniMax 控制台', url: 'https://platform.minimax.io/' },
     ],
   },
   'glm-coding': {
@@ -96,7 +103,7 @@ export const NAV_SECTIONS = [
 ];
 
 export const LOCAL_PROVIDERS = ['ollama', 'lmstudio', 'llamacpp'];
-const NEEDS_BASE_URL_PROVIDERS = new Set([...LOCAL_PROVIDERS, 'xiaomi', 'xiaomi-coding', 'minimax-coding']);
+const NEEDS_BASE_URL_PROVIDERS = new Set([...LOCAL_PROVIDERS, 'xiaomi', 'xiaomi-coding']);
 
 export const DEFAULT_BASE_URLS = {
   ollama: OLLAMA_DEFAULT_BASE_URL,
@@ -104,7 +111,6 @@ export const DEFAULT_BASE_URLS = {
   llamacpp: LLAMACPP_DEFAULT_BASE_URL,
   xiaomi: 'https://api.xiaomimimo.com/v1',
   'xiaomi-coding': 'https://token-plan-cn.xiaomimimo.com/v1',
-  'minimax-coding': 'https://api.minimax.cn/anthropic',
 };
 
 export const SETTINGS_MODE = { CHAT: 'chat', WRITING: 'writing' };

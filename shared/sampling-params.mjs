@@ -48,6 +48,7 @@ const PROVIDER_SAMPLING_PARAMS = Object.freeze({
   'glm-coding': TOP_P_ONLY,
   minimax: TOP_P_ONLY,
   'minimax-coding': TOP_P_ONLY,
+  'minimax-coding-intl': TOP_P_ONLY,
   qwen: ['top_p', 'top_k', 'repetition_penalty', 'presence_penalty'],
   siliconflow: ['top_p', 'top_k', 'min_p', 'frequency_penalty'],
   xiaomi: OPENAI_STYLE,

@@ -73,6 +73,7 @@ export const PROVIDER_THINKING_LEVELS = Object.freeze({
   'kimi-coding': [off('改由 K2.8 Preview 不思考作答'), ...efforts(['low', 'high', 'max'], 'highspeed 除外')],
   minimax: MINIMAX_LEVELS,
   'minimax-coding': MINIMAX_LEVELS,
+  'minimax-coding-intl': MINIMAX_LEVELS,
   ollama: LOCAL_EFFORT_LEVELS,
   llamacpp: LOCAL_EFFORT_LEVELS,
 });
@@ -82,7 +83,7 @@ export function usesQwen4RpThinking(provider, model) {
 }
 
 function isMiniMaxAlwaysThinking(provider, model) {
-  return (provider === 'minimax' || provider === 'minimax-coding') && /^MiniMax-M(4|3\.1)(-|$)/i.test(model ?? '');
+  return PROVIDER_THINKING_LEVELS[provider] === MINIMAX_LEVELS && /^MiniMax-M(4|3\.1)(-|$)/i.test(model ?? '');
 }
 
 export function getThinkingOptions(provider, model) {

@@ -37,6 +37,11 @@ const NAMED_ADAPTERS = {
     complete: completeAnthropic,
     completeWithTools: completeAnthropicWithTools,
   },
+  'minimax-coding-intl': {
+    stream: streamAnthropic,
+    complete: completeAnthropic,
+    completeWithTools: completeAnthropicWithTools,
+  },
   anthropic: {
     stream: streamAnthropic,
     complete: completeAnthropic,
