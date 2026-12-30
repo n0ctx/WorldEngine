@@ -193,7 +193,10 @@ function evaluateCondition(condition, stateMap) {
     }
     // 兼容旧格式：全量 ISO datetime 字符串对比
     const cmp = compareDatetime(current, value);
-    return cmp != null && applyNumericOp(cmp, 0, operator);
+    if (cmp != null) return applyNumericOp(cmp, 0, operator);
+    // 枚举、布尔、文本写成 = / != 时按文字比较，否则条件永远不成立
+    if (operator === '=') return current === value;
+    return operator === '!=' && current !== value;
   }
   if (TEXT_OPS.has(operator)) {
     switch (operator) {

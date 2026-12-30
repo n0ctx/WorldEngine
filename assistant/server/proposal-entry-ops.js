@@ -230,7 +230,7 @@ function normalizeEntrySettings(raw, normalized, includeMode) {
   }
   if ('token' in raw) {
     const token = parseInt(raw.token, 10);
-    normalized.token = Number.isFinite(token) && token >= 1 ? token : 1;
+    normalized.token = Number.isFinite(token) && token >= 0 ? token : 1;
   }
   if (includeMode) normalized.mode = normalizeMode(raw.mode);
 }

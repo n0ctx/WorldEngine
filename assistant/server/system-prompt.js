@@ -31,8 +31,9 @@ export function resolveWorkingWorldId(task) {
   const messages = Array.isArray(task.messages) ? task.messages : [];
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i];
-    if (m?.role !== 'tool_call' || m.toolName !== 'create' || m.target !== 'world' || m.status !== 'done') continue;
-    const worldId = /world:([\w-]+)/.exec(m.result ?? '')?.[1];
+    if (m?.role !== 'tool_call' || m.toolName !== 'create' || (m.status !== 'done' && !m.partial)) continue;
+    if (!(m.targets ?? [m.target]).includes('world')) continue;
+    const worldId = /world:([\w-]+)/.exec(m.result ?? m.error ?? '')?.[1];
     if (worldId && getWorldById(worldId)) return worldId;
   }
   return task.context?.worldId ?? null;

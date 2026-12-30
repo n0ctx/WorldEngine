@@ -230,6 +230,24 @@ describe('matchEntries — state 类型条件评估', () => {
     assert.ok(matched.has(entry.id), '体力 25 < 30，应命中');
   });
 
+  test('枚举和布尔字段写成 = / != 时按文字比较', async () => {
+    const world = insertWorld(sandbox.db, { name: '状态条目世界-文字' });
+    const character = insertCharacter(sandbox.db, world.id, { name: '测试角色文字' });
+    const session = insertSession(sandbox.db, { character_id: character.id, world_id: world.id, mode: 'chat' });
+    insertWorldStateField(sandbox.db, world.id, { field_key: 'phase', label: '阶段', type: 'enum', sort_order: 0 });
+    insertSessionWorldStateValue(sandbox.db, session.id, world.id, { field_key: 'phase', runtime_value_json: '"戒严"' });
+    const entries = [['=', '戒严'], ['=', '平静'], ['!=', '平静'], ['!=', '戒严'], ['>', '平静']].map(([operator, value]) => {
+      const entry = insertWorldEntry(sandbox.db, world.id, { title: `${operator}${value}`, trigger_type: 'state', content: '...' });
+      insertEntryCondition(sandbox.db, entry.id, { target_field: '世界.阶段', operator, value });
+      return entry;
+    });
+
+    resetMockEnv();
+    const { matchEntries } = await freshImport('backend/prompts/entry-matcher.js');
+    const matched = await matchEntries(session.id, entries, world.id);
+    assert.deepEqual(entries.filter((e) => matched.has(e.id)).map((e) => e.title), ['=戒严', '!=平静']);
+  });
+
   test('条件不满足时 state 条目不触发', async () => {
     const world = insertWorld(sandbox.db, { name: '状态条目世界-B' });
     const character = insertCharacter(sandbox.db, world.id, { name: '测试角色B' });

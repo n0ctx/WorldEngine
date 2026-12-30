@@ -37,7 +37,7 @@ export function createAfterReply(task, runStart) {
   return async (text) => {
     if (nudged || !CLAIMS_CHANGE.test(text)) return null;
     const wrote = task.messages.slice(runStart)
-      .some((m) => m.role === 'tool_call' && m.status === 'done' && WRITE_TOOLS.has(m.toolName));
+      .some((m) => m.role === 'tool_call' && (m.status === 'done' || m.partial) && WRITE_TOOLS.has(m.toolName));
     if (wrote) return null;
     nudged = true;
     log.warn(`UNDONE_CLAIM  ${formatMeta({ taskId: task.id, reply: previewText(text, { limit: 80 }) })}`);

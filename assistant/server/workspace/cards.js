@@ -11,9 +11,9 @@ import { validateStateValue } from '../../../backend/services/state-values.js';
 
 import { normalizeProposal } from '../normalize-proposal.js';
 import { applyProposal } from '../apply-proposal.js';
-import { applyProfileValues, assertProfileValues, profileView } from '../profile-defaults.js';
+import { applyProfileValues, assertProfileValues, ignoredProfileNote, profileView } from '../profile-defaults.js';
 import {
-  applyListPatch, compact, fail, isListPatch, parseFields, parseStoredValue, requireObjectKeys, requireText,
+  applyListPatch, claimName, compact, fail, isListPatch, parseFields, parseStoredValue, requireObjectKeys, requireText,
 } from './common.js';
 import { object, text } from './coerce.js';
 import { fieldRowsWithPending } from './fields.js';
@@ -118,6 +118,7 @@ function splitCardValues(input) {
 export function planCreateCharacter(worldId, data, ctx) {
   const { state, profile, changes } = splitCardValues(parseFields(data, CHARACTER_SPEC, 'character'));
   requireText(changes.name, 'name');
+  claimName(ctx, 'character', changes.name, getCharactersByWorldId(worldId).map((c) => [c.name, c.id]));
   assertProfileValues(worldId, 'character', profile);
   const stateValueOps = state ? toStateValueOps(worldId, 'character', state, ctx) : [];
   const proposal = normalizeProposal({
@@ -162,12 +163,13 @@ export function planCreatePersona(worldId, data, ctx) {
   requireText(changes.name, 'name');
   // 新世界自带一张空白玩家卡：只有它一张时直接填写，避免留下多余的空卡。同一批里只有第一张新卡用它。
   const existing = getPersonasByWorldId(worldId);
+  claimName(ctx, 'persona', changes.name, existing.map((p) => [p.name, p.id]));
   if (existing.length === 1 && isBlankPersona(existing[0]) && !ctx.claimed.has(existing[0].id)) {
     ctx.claimed.add(existing[0].id);
     const fill = planUpdatePersona(existing[0], data, ctx);
     return async () => {
       await fill();
-      return `已创建 persona:${existing[0].id}（${changes.name}）${ACTIVATED}`;
+      return `已创建 persona:${existing[0].id}（${changes.name}）${ACTIVATED}${ignoredProfileNote('player', profile)}`;
     };
   }
   assertProfileValues(worldId, 'player', profile);
@@ -178,7 +180,7 @@ export function planCreatePersona(worldId, data, ctx) {
   return async () => {
     const persona = await applyProposal(proposal);
     applyProfileValues('persona', persona.id, worldId, 'player', profile);
-    return `已创建 persona:${persona.id}（${persona.name}）${ACTIVATED}`;
+    return `已创建 persona:${persona.id}（${persona.name}）${ACTIVATED}${ignoredProfileNote('player', profile)}`;
   };
 }
 
@@ -195,7 +197,7 @@ export function planUpdatePersona(persona, data, ctx) {
   return async () => {
     if (proposal) await applyProposal(proposal);
     applyProfileValues('persona', persona.id, worldId, 'player', profile, persona.profile_defaults_json);
-    return `已更新 persona:${persona.id}`;
+    return `已更新 persona:${persona.id}${ignoredProfileNote('player', profile)}`;
   };
 }
 

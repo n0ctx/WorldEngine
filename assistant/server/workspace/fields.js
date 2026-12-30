@@ -38,6 +38,8 @@ const FIELD_SPEC = {
 };
 export const FIELD_FIELDS = Object.keys(FIELD_SPEC);
 const { target: _target, key: _key, ...FIELD_UPDATE_SPEC } = FIELD_SPEC;
+// 不会变的字段让骰子后果和触发条件都落空，所以没写更新规则时按这条自动更新；写空字符串才是固定不变。
+const DEFAULT_UPDATE_RULE = '剧情或骰子结果明确让它变化时才改；骰子结果写明数值的照数改，不另外再算；没有提到时保持不变。';
 const KEY_SUFFIX = { world: '', persona: '_user', character: '_char' };
 const LOADERS = {
   world: listWorldStateFields,
@@ -193,7 +195,7 @@ export function planCreateField(worldId, data, ctx) {
   const duplicate = rows.find((f) => f.label === label);
   if (duplicate) fail(`${target} 层已有同名字段 ${fieldRef(target, duplicate.field_key)}，要修改请用 update`);
 
-  const op = { op: 'create', target, field_key: pickKey(input, target, rows), update_mode: 'manual', ...toFieldOp(input) };
+  const op = { op: 'create', target, field_key: pickKey(input, target, rows), ...toFieldOp({ update_instruction: DEFAULT_UPDATE_RULE, ...input }) };
   const proposal = fieldProposal(worldId, op);
   const row = proposal.stateFieldOps[0];
   if (!ctx.pendingFields.has(worldId)) ctx.pendingFields.set(worldId, []);

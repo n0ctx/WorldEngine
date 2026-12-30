@@ -232,12 +232,12 @@ test('批量工具调用：一轮建世界，下一轮一次建字段与条目�
     ['world batch-agent-world', 'done'], ['entry×1 field×1', 'done'], ['entry×2', 'error'],
   ]);
   assert.deepEqual(calls[1].targets, ['entry', 'field']);
-  assert.match(calls[1].result, /^已创建 2 项：entry:[\w-]+（重伤反应，trigger=state）；field:persona\.\w+（生命）$/);
-  assert.match(calls[2].error, /^整批未写入（共 2 项，1 项有问题）：第 1 项 entry「缺正文」：缺少 content$/);
+  assert.match(calls[1].result, /^已创建 2 项：entry:[\w-]+（重伤反应，trigger=state）；field:persona\.\w+（生命）\n还没有：/);
+  assert.match(calls[2].error, /^部分完成（已写入 1 项，未写入 1 项）.*未写入：第 1 项 entry「缺正文」 — 缺少 content。/);
 
   const world = sandbox.db.prepare('SELECT id FROM worlds WHERE name = ?').get('batch-agent-world');
   const titles = sandbox.db.prepare('SELECT title FROM world_prompt_entries WHERE world_id = ?').all(world.id).map((r) => r.title);
-  assert.deepEqual(titles, ['重伤反应']);
+  assert.deepEqual(titles, ['重伤反应', '合格']);
   assert.match(buildHistory(task.messages).at(-1).content, /- create entry×1 field×1 ✓ 已创建 2 项：/);
 });
 

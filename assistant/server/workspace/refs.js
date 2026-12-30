@@ -53,6 +53,6 @@ export function parseRef(raw) {
 export function worldIdOf(ref, session) {
   const worldId = ref?.worldId ?? session.worldId;
   if (!worldId) fail('当前没有选中世界：先 create world，或在 ref 后加 @<worldId>');
-  if (ref?.worldId && !getWorldById(worldId)) fail(`世界 ${worldId} 不存在；read("worlds") 查看全部世界`);
+  if (ref?.worldId && !getWorldById(worldId)) fail(`世界 ${worldId} 不存在；要写进当前世界就省略 world，或 read("worlds") 查看全部世界`);
   return worldId;
 }

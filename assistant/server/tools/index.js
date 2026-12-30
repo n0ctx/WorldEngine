@@ -1,29 +1,14 @@
 // 暴露给写卡助手的工具。参数只含需要模型创作或判断的内容，其余由工作区补齐。
 
-import { CREATE_KINDS, DICE_FIELDS, FIND_KINDS } from '../workspace/index.js';
-import { ENTRY_FIELDS } from '../workspace/entries.js';
-import { FIELD_FIELDS } from '../workspace/fields.js';
-import { CHARACTER_FIELDS, PERSONA_FIELDS } from '../workspace/cards.js';
-import { WORLD_FIELDS } from '../workspace/world.js';
-import { CSS_FIELDS, REGEX_FIELDS } from '../workspace/style.js';
+import { CREATE_KINDS, FIND_KINDS, MAX_BATCH_ITEMS } from '../workspace/index.js';
 import { REF_HELP } from '../workspace/refs.js';
 import { WRITE_TOOLS } from '../tool-meta.js';
 import { createLogger, formatMeta } from '../../../backend/utils/logger.js';
 import { wrapToolEvents } from './adapter.js';
+import { DATA_FIELDS_HELP } from './data-help.js';
+import { parseJsonArg } from './json-args.js';
 
 const log = createLogger('as-tools', 'cyan');
-
-const DATA_FIELDS_HELP = [
-  `world: ${WORLD_FIELDS.join(', ')}（profile: { "时间": "YYYY-MM-DD", "地点": "开场地点" }，新会话开始时带入；建世界时时间必填）`,
-  `entry: ${ENTRY_FIELDS.join(', ')}（trigger: always/keyword/llm/state；conditions: [{ field: "玩家.生命", op: "<", value: 30 }]；enabled: false 表示停用；order: 从 1 开始的位置）`,
-  `field: ${FIELD_FIELDS.join(', ')}（target: world/persona/character；type: number/text/enum/list/boolean/datetime/table；default 写原生值）`,
-  `character: ${CHARACTER_FIELDS.join(', ')}（profile: { 档案字段标签: 文本或文本列表 }，如 { "性别": "女", "核心性格": ["冷静"] }；state: { 状态字段标签: 原生值 }）`,
-  `persona: ${PERSONA_FIELDS.join(', ')}（profile 同角色卡，没有人格组；state: { 字段标签: 原生值 }）`,
-  `dice: ${DICE_FIELDS.join(', ')}（trigger: auto 每轮自动 / manual 玩家点亮；faces: 整数，或 "玩家.力量" 跟随数值状态；bands: { "1-5": "掷中时的提示词", "16+": "…" }，没写到的点数不影响故事）`,
-  `css: ${CSS_FIELDS.join(', ')}`,
-  `regex: ${REGEX_FIELDS.join(', ')}（scope: display_only/ai_output/user_input/prompt_only）`,
-  'config: 全局设置的局部补丁，如 { "global_system_prompt": "…" }',
-].join('\n');
 
 // 底层用的内部字段名 → 模型在 data 里写的字段名。
 const INTERNAL_NAMES = {
@@ -59,15 +44,17 @@ function toFailure(err) {
   return { success: false, error: humanizeError(err?.message), ...(err?.partial ? { partial: true } : {}) };
 }
 
-// data / values / items 写成 JSON 文本时按 JSON 解析；解析不了的原样交给下游报错。
+// data / values / items 写成 JSON 文本时按 JSON 解析；像 JSON 却解析不了的直接报错。
 function parsed(value) {
-  if (typeof value !== 'string') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
+  const result = parseJsonArg(value);
+  if (result.error) throw new Error(result.error);
+  return result.value;
 }
+
+const repairNote = (...values) => {
+  const note = values.map((value) => parseJsonArg(value).note).find(Boolean);
+  return note ? `\n（${note}；若影响文意，用 edit 改正）` : '';
+};
 
 // 模型有时把字段直接写在顶层而不是 data 里：没给 data 时，把其余顶层字段当作 data。
 function dataOf({ data, ...rest }, reserved) {
@@ -129,8 +116,8 @@ export function buildTools(workspace) {
     ),
     defineTool(
       'create',
-      `新建资源，返回新资源的 ref。建一个写 kind + data；一次建多个写 items（最多 20 项，先全部校验，有一项不合格就整批不写）。`
-        + `同一批里字段先于条目、骰子和卡片建立，条目条件、骰子 faces、卡片 state 可以引用同批新建的字段。world 需要单独创建。data 可用字段：\n${DATA_FIELDS_HELP}`,
+      `新建资源，返回新资源的 ref。建一个写 kind + data；一次建多个写 items（最多 ${MAX_BATCH_ITEMS} 项，合格的写入，不合格的退回，只需重发退回的）。`
+        + `顺序不限：world 和字段先建，条目条件、骰子 faces、卡片 state 可以引用同批的字段，其余各项建在同批的 world 里。data 可用字段：\n${DATA_FIELDS_HELP}`,
       {
         kind: { type: 'string', enum: CREATE_KINDS },
         data: { type: 'object', description: '新资源的内容' },
@@ -142,10 +129,12 @@ export function buildTools(workspace) {
         world: { type: 'string', description: '建在哪个世界，省略则为当前世界' },
       },
       [],
-      (args) => {
+      async (args) => {
         const items = parsed(args.items);
-        if (items !== undefined) return workspace.createMany(items, args.world);
-        return workspace.create(args.kind, dataOf(args, ['kind', 'world', 'items']), args.world);
+        const receipt = items !== undefined
+          ? await workspace.createMany(items, args.world)
+          : await workspace.create(args.kind, dataOf(args, ['kind', 'world', 'items']), args.world);
+        return `${receipt}${repairNote(args.items, args.data)}`;
       },
       ({ kind, data, items }) => (items !== undefined
         ? describeBatch(parsed(items).map((item) => item.kind))
@@ -153,7 +142,7 @@ export function buildTools(workspace) {
     ),
     defineTool(
       'update',
-      '修改资源，data 只写要改的字段（字段同 create）。改一个写 ref + data；一次改多个写 items（最多 20 项，先全部校验，有一项不合格就整批不写）。'
+      `修改资源，data 只写要改的字段（字段同 create）。改一个写 ref + data；一次改多个写 items（最多 ${MAX_BATCH_ITEMS} 项，先全部校验，有一项不合格就整批不写）。`
         + '列表字段（keywords、conditions、options、columns，以及 profile / state 里的列表）写数组是整体替换，写 { add: […], remove: […] } 是增删单项。'
         + '骰子的 bands 按档合并：只写要改的档，写 null 删掉该档。条目和骰子另可写 enabled（是否启用）和 order（从 1 开始的位置）。',
       {

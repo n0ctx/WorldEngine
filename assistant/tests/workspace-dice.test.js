@@ -77,7 +77,7 @@ test('切换面数来源、停用、排序、改名与删除', async () => {
   assert.throws(() => ws.read(b), /不存在/);
 });
 
-test('写错时说明怎么改，且什么都不写', async () => {
+test('写错时说明怎么改，写错的不写入', async () => {
   const { world, ws, tools } = setup();
   await ws.create('field', { target: 'persona', label: '心情', type: 'text' });
   await ws.create('field', { target: 'persona', label: '运气', type: 'number' });
@@ -97,8 +97,8 @@ test('写错时说明怎么改，且什么都不写', async () => {
   ];
   for (const [data, reason] of cases) await assert.rejects(() => ws.create('dice', data), reason);
   const batch = await tools.create.execute({ items: [{ kind: 'dice', data: base }, { kind: 'dice', data: { ...base, faces: 0 } }] });
-  assert.equal(batch.success, false);
-  assert.equal(listDice(world.id).length, 0);
+  assert.deepEqual([batch.success, batch.partial], [false, true]);
+  assert.equal(listDice(world.id).length, 1, '同批里合格的骰子照常写入');
 });
 
 test('列表带完整内容，关键词能搜到档位提示词', async () => {

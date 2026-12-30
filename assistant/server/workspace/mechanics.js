@@ -1,0 +1,97 @@
+// 机制检查：新建世界时，找出不会动、没人用、连不成环的状态、骰子和条目，附在写入回执里让模型接着补。
+//
+// 要连成的环：玩家行动 → 骰子 → 状态变化 → state 条目带来新处境。只看结构，不评价文笔。
+
+import { getAllWorldEntries } from '../../../backend/db/queries/prompt-entries.js';
+import { listConditionsByEntryIds } from '../../../backend/db/queries/entry-conditions.js';
+import { getCharactersByWorldId } from '../../../backend/db/queries/characters.js';
+import { getPersonasByWorldId } from '../../../backend/db/queries/personas.js';
+import { getWorldById } from '../../../backend/services/worlds.js';
+import { listDice } from '../../../backend/services/dice.js';
+
+import { cardGaps, leftoverPlaceholders } from './card-gaps.js';
+import { listFieldRows } from './fields.js';
+
+const SCOPES = { world: '世界', persona: '玩家', character: '角色' };
+const BUILT_IN = new Set(['世界.天气']);
+const quote = (names) => names.map((name) => `「${name}」`).join('');
+
+function loadParts(worldId) {
+  const entries = getAllWorldEntries(worldId);
+  const fields = Object.entries(SCOPES).flatMap(([target, scope]) => listFieldRows(worldId, target)
+    .map((row) => ({ name: `${scope}.${row.label}`, label: row.label, moves: row.update_mode === 'llm_auto', rule: row.update_instruction ?? '' })))
+    .filter((field) => !BUILT_IN.has(field.name));
+  const dice = listDice(worldId).map((die) => ({
+    name: die.name,
+    manual: die.trigger_mode === 'manual',
+    faces: die.face_source === 'persona_state' ? `玩家.${die.field_label}` : null,
+    text: die.bands.map((band) => band.prompt).join('\n'),
+  }));
+  const conditions = listConditionsByEntryIds(entries.filter((e) => e.trigger_type === 'state').map((e) => e.id));
+  const watched = new Set([...conditions.values()].flat().map((c) => c.target_field.split('.').slice(0, 2).join('.')));
+  return {
+    entries, fields, dice, watched,
+    personas: getPersonasByWorldId(worldId).filter((p) => p.name?.trim()),
+    characters: getCharactersByWorldId(worldId),
+  };
+}
+
+function missingParts({ entries, dice, personas, characters }) {
+  const count = (type) => entries.filter((e) => e.trigger_type === type).length;
+  const checks = [
+    [count('always') > 0, 'always 条目（前提与当前局势）'],
+    [count('keyword') > 0, 'keyword 条目（地点、势力、物品）'],
+    [count('llm') > 0, 'llm 条目（长期压力、隐藏事实）'],
+    [count('state') > 0, 'state 条目（状态到阈值时的新处境）'],
+    [dice.some((d) => d.manual), 'manual 骰子（玩家行动的成败）'],
+    [dice.some((d) => !d.manual), 'auto 骰子（不请自来的意外）'],
+    [personas.length > 0, '玩家卡'],
+    [characters.length > 0, '角色卡'],
+  ];
+  return checks.filter(([present]) => !present).map(([, name]) => name);
+}
+
+const mentions = (text, field) => text.includes(field.label);
+
+// 被骰子后果写到、决定骰子面数、被条件盯着：这些状态必须会变
+function brokenLinks({ entries, fields, dice, watched }) {
+  const rolled = new Set(fields.filter((f) => dice.some((d) => mentions(d.text, f))).map((f) => f.name));
+  const drivers = new Set([...watched, ...rolled, ...dice.map((d) => d.faces)]);
+  const narrated = (f) => entries.some((e) => mentions(e.content ?? '', f)) || fields.some((other) => other !== f && mentions(other.rule, f));
+  const named = (rows) => quote(rows.map((row) => row.name));
+  const frozen = fields.filter((f) => !f.moves && drivers.has(f.name));
+  const idle = fields.filter((f) => !drivers.has(f.name) && !narrated(f));
+  const hollow = dice.filter((d) => d.manual && !fields.some((f) => mentions(d.text, f)));
+  const open = dice.length > 0 && watched.size > 0 && ![...rolled].some((name) => watched.has(name));
+  return [
+    frozen.length > 0 && `${named(frozen)}被骰子或条件用到，却没有 update_instruction，数值不会变 → update 补上`,
+    hollow.length > 0 && `骰子${named(hollow)}掷完不改变任何状态 → 在 bands 里写明哪个状态增减多少，状态名照抄字段标签`,
+    idle.length > 0 && `${named(idle)}没有任何条目或骰子用到 → 给它加一条 state 条目，或写进骰子后果`,
+    open && '骰子改变的状态没有一个会触发 state 条目 → 让条目条件引用骰子会改的状态',
+  ].filter(Boolean);
+}
+
+// 附在回执后的一段话；没有问题时说明已通过。
+function mechanicsNote(worldId) {
+  const parts = loadParts(worldId);
+  const missing = missingParts(parts);
+  const problems = [...brokenLinks(parts), ...leftoverPlaceholders(parts), ...cardGaps(worldId, parts)];
+  if (missing.length === 0 && problems.length === 0) return '\n机制检查：通过';
+  return [
+    '',
+    ...(missing.length > 0 ? [`还没有：${missing.join('、')}`] : []),
+    ...(problems.length > 0 ? [`机制检查，回复用户前改好：\n${problems.map((p) => `- ${p}`).join('\n')}`] : []),
+  ].join('\n');
+}
+
+/** 执行写入；本轮新建的世界在回执后附上机制检查，用户原有的世界不去评判。 */
+export async function withMechanics(session, write) {
+  const note = () => (session.builtWorldId && session.builtWorldId === session.worldId && getWorldById(session.worldId)
+    ? mechanicsNote(session.worldId) : '');
+  try {
+    return `${await write()}${note()}`;
+  } catch (err) {
+    if (err?.partial) err.message += note();
+    throw err;
+  }
+}

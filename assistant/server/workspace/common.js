@@ -12,12 +12,13 @@ export function parseFields(rawData, spec, kind, listSources = {}) {
   if (typeof rawData !== 'object' || Array.isArray(rawData)) fail(`${kind} 的 data 必须是对象`);
   const data = resolveListPatches(rawData, listSources);
   const allowed = Object.keys(spec);
-  const unknown = Object.keys(data).filter((key) => !allowed.includes(key));
+  // 模型有时顺手带一个空的自造字段，没有内容可丢，不必为它退回
+  const unknown = Object.keys(data).filter((key) => !allowed.includes(key) && data[key] !== '' && data[key] !== null);
   if (unknown.length > 0) {
     fail(`${kind} 不支持字段 ${unknown.join(', ')}；可用字段：${allowed.join(', ')}`);
   }
   const out = {};
-  for (const [key, value] of Object.entries(data)) out[key] = spec[key](value, key);
+  for (const [key, value] of Object.entries(data).filter(([name]) => allowed.includes(name))) out[key] = spec[key](value, key);
   return out;
 }
 
@@ -109,4 +110,15 @@ export function toJson(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   const rows = Object.entries(value).filter(([, v]) => v !== undefined).map(([key, v]) => `  ${JSON.stringify(key)}: ${JSON.stringify(v)}`);
   return rows.length === 0 ? '{}' : `{\n${rows.join(',\n')}\n}`;
+}
+
+// 同一世界里不重复新建同名的条目、卡片、骰子：重发一次调用时会被看见，而不是悄悄多出一份。
+// existing: [[名称, id], …]。同批里已用过的名称记在 ctx.claimed。
+export function claimName(ctx, kind, name, existing) {
+  const wanted = String(name).trim();
+  const hit = existing.find(([other]) => String(other ?? '').trim() === wanted);
+  if (hit) fail(`已有同名的 ${kind}:${hit[1]}（${wanted}），没有重复新建；要修改它用 update，确实要另建就换个名称`);
+  const key = `${kind}=${wanted}`;
+  if (ctx.claimed.has(key)) fail(`同一批里有两项都叫「${wanted}」；合并成一项或换个名称`);
+  ctx.claimed.add(key);
 }

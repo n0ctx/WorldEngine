@@ -19,8 +19,9 @@ async function newWorld(name) {
   return ws;
 }
 
+let entryNo = 0;
 async function newEntry(ws, content, extra = {}) {
-  return refOf(await ws.create('entry', { title: '条目', content, ...extra }), 'entry');
+  return refOf(await ws.create('entry', { title: `条目${(entryNo += 1)}`, content, ...extra }), 'entry');
 }
 
 const contentOf = (ws, ref) => JSON.parse(ws.read(ref)).content;

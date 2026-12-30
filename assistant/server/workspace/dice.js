@@ -8,7 +8,7 @@ import { getPersonaStateValuesWithFields } from '../../../backend/db/queries/per
 import { createDie, deleteDie, listDice, reorderDice, updateDie } from '../../../backend/services/dice.js';
 import { normalizeDie } from '../../../backend/services/dice-rules.js';
 
-import { compact, fail, parseFields, parseStoredValue, requireObjectKeys, requireText } from './common.js';
+import { claimName, compact, fail, parseFields, parseStoredValue, requireObjectKeys, requireText } from './common.js';
 import { any, bool, intAtLeast, object, oneOf, text } from './coerce.js';
 import { halfWidth, resolveFaces } from './dice-faces.js';
 import { fieldRowsWithPending } from './fields.js';
@@ -147,6 +147,7 @@ function oddsNote(die) {
 export function planCreateDie(worldId, data, ctx) {
   const input = parseFields(data, DICE_SPEC, 'dice');
   requireText(input.name, 'name（骰子名）');
+  claimName(ctx, 'dice', input.name, listDice(worldId).map((die) => [die.name, die.id]));
   if (!('faces' in input)) fail('dice 需要 faces：整数面数，或 "玩家.<数值状态>"');
   if (!input.bands || Object.keys(input.bands).length === 0) fail('dice 需要 bands，如 { "1-5": "失败的后果", "16+": "成功的结果" }');
   const { patch, bind } = toPatch(worldId, input, [], ctx);

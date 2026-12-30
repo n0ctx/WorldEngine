@@ -44,46 +44,59 @@ test('create items：一次建字段、条目、玩家卡、角色卡，条目�
   assert.equal(count('personas', worldId), 1, '新世界自带的空白玩家卡被直接填写');
 });
 
-test('create items：有一项不合格时整批不写，并指出是第几项', async () => {
+test('create items：写入合格的项，只退回不合格的，并指出是第几项；全部不合格时什么都不写', async () => {
   const ws = await newWorld('batch-reject');
   const worldId = ws.session.worldId;
   const before = count('world_prompt_entries', worldId);
+  const bad = [
+    { kind: 'entry', data: { title: '缺正文' } },
+    { kind: 'field', data: { target: 'persona', label: '体力', type: 'integer' } },
+  ];
 
-  await assert.rejects(
-    () => ws.createMany([
-      { kind: 'entry', data: { title: '合格条目', content: '正文' } },
-      { kind: 'entry', data: { title: '缺正文' } },
-      { kind: 'field', data: { target: 'persona', label: '体力', type: 'integer' } },
-    ]),
-    (err) => {
-      assert.match(err.message, /^整批未写入（共 3 项，2 项有问题）/);
-      assert.match(err.message, /第 2 项 entry「缺正文」：缺少 content/);
-      assert.match(err.message, /第 3 项 field「体力」：type 只能是/);
-      return true;
-    },
-  );
-  assert.equal(count('world_prompt_entries', worldId), before);
+  await assert.rejects(() => ws.createMany([{ kind: 'entry', data: { title: '合格条目', content: '正文' } }, ...bad]), (err) => {
+    assert.equal(err.partial, true);
+    assert.match(err.message, /^部分完成（已写入 1 项，未写入 2 项）。已写入：entry:[\w-]+（合格条目，trigger=always）/);
+    assert.match(err.message, /第 2 项 entry「缺正文」 — 缺少 content；第 3 项 field「体力」 — type 只能是.*只把未写入的项改好重发/);
+    return true;
+  });
+  assert.equal(count('world_prompt_entries', worldId), before + 1);
+  await assert.rejects(() => ws.createMany(bad), /^Error: 整批未写入（共 2 项，2 项有问题）/);
+  assert.equal(count('world_prompt_entries', worldId), before + 1);
   assert.throws(() => ws.read('field:persona.体力'), /没有字段/);
 });
 
-test('create items：world 必须单独创建，项数超过上限被拒', async () => {
-  const ws = await newWorld('batch-limits');
-  await assert.rejects(
-    () => ws.createMany([{ kind: 'world', data: { name: 'w2', profile: { 时间: '1024-03-05' } } }, { kind: 'entry', data: { title: 'a', content: 'b' } }]),
-    /world 需要单独创建/,
-  );
-  const many = Array.from({ length: 21 }, (_, i) => ({ kind: 'entry', data: { title: `条目${i}`, content: '正文' } }));
-  await assert.rejects(() => ws.createMany(many), /一次最多 20 项，收到 21 项/);
-  await assert.rejects(() => ws.createMany([]), /不能为空数组/);
-  await assert.rejects(() => ws.createMany('entry'), /必须是数组/);
+test('create items：世界和它的内容可以同批新建；重发时沿用已建的世界，同名内容不重复', async () => {
+  const ws = createWorkspace({});
+  const items = [
+    { kind: 'entry', data: { title: '潮汐', content: '正文', token: 0 } },
+    { kind: 'world', data: { name: '同批世界', profile: { 时间: '2187年10月4日 21:00' } } },
+    { kind: 'persona', data: { name: '旅人', profile: { 职业: '信使', 核心性格: ['冷静'] }, state: { 体力: 40 } } },
+    { kind: 'field', data: { target: 'persona', label: '体力', type: 'number', min: 0, max: 100 } },
+  ];
+  const receipt = await ws.createMany(items);
+  assert.match(receipt, /^已创建 world:[\w-]+（同批世界）/);
+  assert.match(receipt, /玩家卡没有人格档案，未保存 核心性格/);
+  assert.equal(JSON.parse(ws.read('world')).profile.时间, '2187-10-04T21:00');
+  assert.equal(JSON.parse(ws.read('persona')).state.体力, 40);
+  assert.equal(JSON.parse(ws.read('entries', { full: true }))[0].token, 0, 'token: 0 原样保存');
+
+  const before = [count('world_prompt_entries', ws.session.worldId), count('personas', ws.session.worldId)];
+  await assert.rejects(() => ws.createMany(items), /已有同名的 entry:.*沿用刚建好的 world:/s);
+  assert.deepEqual([count('world_prompt_entries', ws.session.worldId), count('personas', ws.session.worldId)], before);
+  assert.equal(JSON.parse(ws.read('worlds')).filter((w) => w.includes('同批世界')).length, 1);
 });
 
-test('同一批新建两张玩家卡：只有第一张填写自带的空白卡', async () => {
-  const ws = await newWorld('batch-personas');
-  const receipt = await ws.createMany([{ kind: 'persona', data: { name: '甲' } }, { kind: 'persona', data: { name: '乙' } }]);
-  const refs = refsOf(receipt, 'persona');
-  assert.equal(new Set(refs).size, 2);
-  assert.equal(count('personas', ws.session.worldId), 2);
+test('create items：世界写错时什么都不写；一次两个世界、项数超过上限被拒', async () => {
+  const ws = await newWorld('batch-limits');
+  const entry = { kind: 'entry', data: { title: 'a', content: 'b' } };
+  await assert.rejects(() => ws.createMany([{ kind: 'world', data: { name: '没有时间' } }, entry]), /开场时间/);
+  assert.equal(count('world_prompt_entries', ws.session.worldId), 0, '世界没建成时内容不能落到原来的世界');
+  const world = { kind: 'world', data: { name: 'w2', profile: { 时间: '1024-03-05' } } };
+  await assert.rejects(() => ws.createMany([world, world]), /一次只能建一个世界/);
+  const many = Array.from({ length: 41 }, (_, i) => ({ kind: 'entry', data: { title: `条目${i}`, content: '正文' } }));
+  await assert.rejects(() => ws.createMany(many), /一次最多 40 项，收到 41 项/);
+  await assert.rejects(() => ws.createMany([]), /不能为空数组/);
+  await assert.rejects(() => ws.createMany('entry'), /必须是数组/);
 });
 
 test('update / set_state / delete 批量：整批校验后逐项写入', async () => {

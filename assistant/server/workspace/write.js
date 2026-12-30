@@ -1,5 +1,7 @@
 // 写入类操作（create / update / set_state / delete）：把每一项分发到对应资源的校验函数，再交给批量执行。
 
+import { getWorldById } from '../../../backend/services/worlds.js';
+
 import { fail } from './common.js';
 import { parseRef, worldIdOf } from './refs.js';
 import { planCreateWorld, planUpdateWorld, planRemoveWorld } from './world.js';
@@ -40,17 +42,45 @@ function planCreate(session, { kind, data }, world, ctx) {
   }
 }
 
-export async function createWorkspaceResources(session, items, world) {
-  if (Array.isArray(items) && items.length > 1 && items.some((item) => item?.kind === 'world')) {
-    fail('world 需要单独创建：先 create world，再用一次 items 建它的字段、条目和卡片');
+const createItems = (session, items, world) => runBatch(items, {
+  verb: '已创建',
+  max: MAX_BATCH_ITEMS,
+  labelOf: (item) => `${item?.kind ?? '?'}${labelOfData(item?.data)}`,
+  rankOf: (item) => rankOfKind(item?.kind),
+  keepValid: true,
+  plan: (item, ctx) => planCreate(session, item ?? {}, world, ctx),
+});
+
+// 重发时世界已经建好：沿用它，不再建一个同名的。
+async function ensureWorld(session, item) {
+  const built = session.builtWorldId ? getWorldById(session.builtWorldId) : null;
+  if (built && built.name === item.data?.name) {
+    session.worldId = built.id;
+    return `沿用刚建好的 world:${built.id}（${built.name}）`;
   }
-  return runBatch(items, {
-    verb: '已创建',
-    max: MAX_BATCH_ITEMS,
-    labelOf: (item) => `${item?.kind ?? '?'}${labelOfData(item?.data)}`,
-    rankOf: (item) => rankOfKind(item?.kind),
-    plan: (item, ctx) => planCreate(session, item ?? {}, world, ctx),
-  });
+  return createItems(session, [item]);
+}
+
+// 其余各项要等世界建好才能校验，所以世界先单独落库；后面有失败时也要告诉模型世界已经在了。
+async function createWithWorld(session, items) {
+  const worlds = items.filter((item) => item?.kind === 'world');
+  if (worlds.length > 1) fail('一次只能建一个世界；把第二个世界和它的内容放进下一次 create');
+  const receipt = await ensureWorld(session, worlds[0]);
+  const rest = items.filter((item) => item?.kind !== 'world');
+  if (rest.length === 0) return receipt;
+  try {
+    return `${receipt}\n${await createItems(session, rest)}`;
+  } catch (err) {
+    err.message = `${err.message}\n${receipt}；重发时不用再写 world，序号从 world 之外的第一项数起`;
+    err.partial = true;
+    throw err;
+  }
+}
+
+export async function createWorkspaceResources(session, items, world) {
+  const hasWorld = Array.isArray(items) && items.some((item) => item?.kind === 'world');
+  if (hasWorld && items.length > MAX_BATCH_ITEMS) fail(`一次最多 ${MAX_BATCH_ITEMS} 项，收到 ${items.length} 项；请拆成多次调用（未写入任何内容）`);
+  return hasWorld ? createWithWorld(session, items) : createItems(session, items, world);
 }
 
 function labelOfData(data) {

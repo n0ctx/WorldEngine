@@ -25,7 +25,7 @@ export function resolveFaces(worldId, value, ctx) {
   if (notation && Number(notation[1] || 1) !== 1) fail('一颗骰子只掷一次，不支持多颗相加；faces 只写面数，如 20');
   const fixed = Number(notation?.[2] ?? raw.replace(/\s*面$/, ''));
   if (Number.isFinite(fixed)) return { face_source: 'fixed', faces: fixed };
-  const scoped = raw.match(/^(世界|玩家|角色|world|persona|character)\.(.+)$/);
-  if (scoped && !['玩家', 'persona'].includes(scoped[1])) fail('面数目前只能跟随玩家状态，写成 "玩家.<数值状态>"');
+  const scoped = raw.match(/^([^.]+)\.(.+)$/);
+  if (scoped && ['世界', '角色', 'world', 'character'].includes(scoped[1])) fail('面数目前只能跟随玩家状态，写成 "玩家.<数值状态>"');
   return { face_source: 'persona_state', fieldKey: findPersonaField(worldId, scoped ? scoped[2].trim() : raw, ctx).field_key };
 }
