@@ -8,7 +8,6 @@ import { useDiceStore, useWorldDice } from '../../core/state/dice.js';
 import { PROMPT_WARN_CHARS, maxPromptChars } from '../../core/dice/diceRules.js';
 import { log } from '../../core/utils/logger.js';
 import Button from '../ui/Button.jsx';
-import IconButton from '../ui/IconButton.jsx';
 import { IconCheck, IconDie } from '../ui/icons.jsx';
 
 const MotionDiv = motion.div;
@@ -31,6 +30,7 @@ function TrayPanel({ worldId, manual, auto, warn }) {
       exit="exit"
       transition={m.transition('enter')}
     >
+      {manual.length + auto.length === 0 && <p className="we-dice-tray__label">这个世界还没有启用的骰子。骰子可以决定一次行动的成败，或带来随机事件。</p>}
       {manual.length > 0 && <p className="we-dice-tray__label">点亮后，下次发送时掷</p>}
       {manual.map((die) => {
         const on = armed.includes(die.id);
@@ -47,13 +47,13 @@ function TrayPanel({ worldId, manual, auto, warn }) {
       )}
       {warn > 0 && <p className="we-dice-tray__label">提示词较长，一轮最多注入约 {warn} 字，会占用上下文。</p>}
       <Button variant="text" size="sm" onClick={() => navigate(`/worlds/${worldId}/edit`, { state: { backgroundLocation: location, tab: 'dice' } })}>
-        管理骰子
+        {manual.length + auto.length === 0 ? '去添加骰子' : '管理骰子'}
       </Button>
     </MotionDiv>
   );
 }
 
-/** 输入框工具条上的骰子盘；世界里没有启用的骰子时不出现。 */
+/** 输入框工具条上的骰子盘。没有启用的骰子时也显示，点开引导去添加。 */
 export default function DiceTray({ worldId, disabled }) {
   const rootRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -73,15 +73,17 @@ export default function DiceTray({ worldId, disabled }) {
   useClickOutside(rootRef, () => setOpen(false));
   useEscapeKey(() => setOpen(false), open);
 
-  if (dice.length === 0) return null;
+  if (!worldId) return null;
   return (
     <div ref={rootRef} className="we-dice-tray">
       <AnimatePresence>
         {open && <TrayPanel worldId={worldId} manual={manual} auto={auto} warn={chars > PROMPT_WARN_CHARS ? chars : 0} />}
       </AnimatePresence>
-      <IconButton
+      <Button
+        type="button"
+        variant="text"
         size="sm"
-        label={armedCount > 0 ? `骰子，已点亮 ${armedCount} 颗` : '骰子'}
+        aria-label={armedCount > 0 ? `骰子，已点亮 ${armedCount} 颗` : '骰子'}
         aria-expanded={open}
         data-armed={armedCount > 0 || undefined}
         onMouseDown={(event) => event.preventDefault()}
@@ -89,8 +91,9 @@ export default function DiceTray({ worldId, disabled }) {
         disabled={disabled}
       >
         <IconDie size={16} />
+        骰子
         {armedCount > 0 && <span className="we-dice-tray__count" aria-hidden="true">{armedCount}</span>}
-      </IconButton>
+      </Button>
     </div>
   );
 }

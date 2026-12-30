@@ -1793,14 +1793,11 @@ svg.we-chat-atmosphere__art {
   overflow-y: auto;
 }
 
+/* 不自成定位基准：面板以整条工具条的右沿对齐，窄屏时不会伸出左边 */
 .we-dice-tray {
-  position: relative;
   display: flex;
 }
 .we-dice-tray__count {
-  position: absolute;
-  top: calc(var(--we-space-xs) * -1);
-  right: calc(var(--we-space-xs) * -1);
   min-width: var(--we-space-lg);
   border-radius: var(--we-radius-full);
   background: var(--we-color-accent);

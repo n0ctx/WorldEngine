@@ -25,11 +25,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
 
 describe('骰子盘', () => {
-  it('没有启用的骰子时不出现；手动骰子可点亮，自动骰子只列出', async () => {
+  it('没有启用的骰子时引导去添加；手动骰子可点亮，自动骰子只列出', async () => {
     api.listDice.mockResolvedValue([die({ enabled: 0 })]);
     const { unmount } = render(<MemoryRouter><DiceTray worldId="w" /></MemoryRouter>);
     await waitFor(() => expect(useDiceStore.getState().diceByWorld.w).toHaveLength(1));
-    expect(screen.queryByRole('button')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '骰子' }));
+    expect(screen.getByRole('button', { name: '去添加骰子' })).toBeInTheDocument();
     unmount();
 
     api.listDice.mockResolvedValue([die(), die({ id: 'a1', name: '命运', trigger_mode: 'auto' })]);
