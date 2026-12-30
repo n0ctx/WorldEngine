@@ -6,10 +6,12 @@ import { getAllWorldEntries } from '../../../backend/db/queries/prompt-entries.j
 import { listConditionsByEntryIds } from '../../../backend/db/queries/entry-conditions.js';
 import { getCharacterStateValuesByCharacterIds } from '../../../backend/db/queries/character-state-values.js';
 import { getCharactersByWorldId } from '../../../backend/db/queries/characters.js';
+import { getPersonaStateValuesWithFields } from '../../../backend/db/queries/persona-state-values.js';
 import { getPersonasByWorldId } from '../../../backend/db/queries/personas.js';
 import { getWorldById } from '../../../backend/services/worlds.js';
 import { listDice } from '../../../backend/services/dice.js';
 
+import { parseStoredValue } from './common.js';
 import { cardGaps, castProblems, leftoverPlaceholders } from './card-gaps.js';
 import { designProblems, finalReading, ledgerReminder } from './design-review.js';
 import { bandsView, oddsWarnings } from './dice.js';
@@ -19,24 +21,33 @@ const SCOPES = { world: '世界', persona: '玩家', character: '角色' };
 const BUILT_IN = new Set(['世界.天气']);
 const quote = (names) => names.map((name) => `「${name}」`).join('');
 
-// 角色层的数值状态，各角色的初始值
-function loadAttitudes(worldId, characters) {
-  const values = getCharacterStateValuesByCharacterIds(characters.map((c) => c.id));
-  return listFieldRows(worldId, 'character').filter((row) => row.type === 'number').map((row) => ({
-    label: row.label,
-    max: row.max_value,
-    values: characters.map((c) => {
-      const saved = values[c.id].find((v) => v.field_key === row.field_key)?.default_value_json;
-      return String(saved ?? row.default_value);
-    }),
-  }));
+// 各字段的初始值：世界层、玩家层一份，角色层每个角色一份
+function initialValues(worldId, characters) {
+  const persona = new Map(getPersonaStateValuesWithFields(worldId).map((row) => [row.field_key, row.default_value_json]));
+  const saved = getCharacterStateValuesByCharacterIds(characters.map((c) => c.id));
+  const plain = (row, raw) => {
+    const value = parseStoredValue(row.type, raw ?? row.default_value);
+    return value == null ? null : String(value);
+  };
+  return {
+    world: (row) => [plain(row)],
+    persona: (row) => [plain(row, persona.get(row.field_key))],
+    character: (row) => characters.map((c) => plain(row, saved[c.id].find((v) => v.field_key === row.field_key)?.default_value_json)),
+  };
+}
+
+function loadFields(worldId, characters) {
+  const initial = initialValues(worldId, characters);
+  return Object.entries(SCOPES).flatMap(([target, scope]) => listFieldRows(worldId, target).map((row) => ({
+    name: `${scope}.${row.label}`, label: row.label, type: row.type, min: row.min_value, max: row.max_value,
+    moves: row.update_mode === 'llm_auto', rule: row.update_instruction ?? '', initial: initial[target](row),
+  }))).filter((field) => !BUILT_IN.has(field.name));
 }
 
 function loadParts(worldId) {
   const entries = getAllWorldEntries(worldId);
-  const fields = Object.entries(SCOPES).flatMap(([target, scope]) => listFieldRows(worldId, target)
-    .map((row) => ({ name: `${scope}.${row.label}`, label: row.label, type: row.type, min: row.min_value, max: row.max_value, moves: row.update_mode === 'llm_auto', rule: row.update_instruction ?? '' })))
-    .filter((field) => !BUILT_IN.has(field.name));
+  const characters = getCharactersByWorldId(worldId);
+  const fields = loadFields(worldId, characters);
   const dice = listDice(worldId).map((die) => ({
     id: die.id,
     prompts: Object.entries(bandsView(die.bands)),
@@ -49,10 +60,9 @@ function loadParts(worldId) {
   const conditions = listConditionsByEntryIds(entries.filter((e) => e.trigger_type === 'state').map((e) => e.id));
   const conditionRows = [...conditions.values()].flat();
   const watched = new Set(conditionRows.map((c) => c.target_field.split('.').slice(0, 2).join('.')));
-  const characters = getCharactersByWorldId(worldId);
   return {
     entries, fields, dice, watched, characters, conditions: conditionRows,
-    attitudes: loadAttitudes(worldId, characters),
+    attitudes: fields.filter((f) => f.name.startsWith('角色.') && f.type === 'number').map((f) => ({ label: f.label, max: f.max, values: f.initial })),
     personas: getPersonasByWorldId(worldId).filter((p) => p.name?.trim()),
   };
 }

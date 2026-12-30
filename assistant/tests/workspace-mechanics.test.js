@@ -8,6 +8,7 @@ sandbox.setEnv();
 
 const { createWorkspace } = await freshImport('assistant/server/workspace/index.js');
 const { finalReading, PROOF_HEADER } = await freshImport('assistant/server/workspace/design-review.js');
+const { openingNotes } = await freshImport('assistant/server/workspace/opening-check.js');
 const { beginReview, setDesign } = await freshImport('assistant/server/workspace/review-session.js');
 const { wrapToolEvents } = await freshImport('assistant/server/tools/adapter.js');
 const { buildTools, buildWrappedTools } = await freshImport('assistant/server/tools/index.js');
@@ -173,6 +174,7 @@ test('校对：把正文连同 ref 递回去一次，指出少见的字；换一
   const parts = {
     entries: [{ id: 'e1', title: '门规', content: '他攁着门。' }], dice: [{ id: 'd1', prompts: [['1-5', '失手。']] }],
     personas: [{ id: 'p1', name: '攁老板', system_prompt: '攁老板守门。' }], characters: [],
+    fields: [], conditions: [], watched: new Set(),
   };
   const text = finalReading({ 旧账: [{ 谁: '甲欠乙', 哪年: '三年前' }] }, parts);
   assert.match(text, /旧账「甲欠乙｜三年前」/);
@@ -232,4 +234,18 @@ test('总案里的说明文字不当成字段；校对全文不随回执存下�
   const note = { function: { name: 'x' }, recordResult: true, execute: async () => `已更新\n${PROOF_HEADER}全文` };
   await wrapToolEvents(note, (event) => events.push(event)).execute({});
   assert.equal(events.at(-1).result, '已更新');
+});
+
+test('开场推演：指出一开局就生效的条目和没有条目理会的状态，角色层逐个角色算', () => {
+  const state = (name, type, ...initial) => ({ name, type, initial });
+  const cond = (entry_id, target_field, operator, value) => ({ entry_id, target_field, operator, value });
+  const parts = {
+    entries: [{ id: 'a', title: '债清' }, { id: 'b', title: '翻脸' }, { id: 'c', title: '戒严' }, { id: 'd', title: '双重', condition_logic: 'OR' }],
+    fields: [state('玩家.欠账', 'number', '25'), state('角色.好感', 'number', '30', '-10'), state('世界.局势', 'enum', '太平'), state('世界.名望', 'number', '5'), state('玩家.算计', 'number', '12'), state('玩家.背包', 'list', null)],
+    conditions: [cond('a', '玩家.欠账', '<=', '0'), cond('b', '角色.好感', '<=', '-10'), cond('c', '世界.局势', '等于', '戒严'), cond('d', '玩家.欠账', '>', '90'), cond('d', '世界.局势', '等于', '太平')],
+    watched: new Set(['玩家.欠账', '角色.好感', '世界.局势']), dice: [{ faces: '玩家.算计' }],
+  };
+  const [active, ignored] = openingNotes(parts);
+  assert.match(active, /一开局就生效：「翻脸」「双重」。/);
+  assert.match(ignored, /没有条目理会：「世界.名望」。/);
 });

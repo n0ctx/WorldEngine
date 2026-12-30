@@ -1,5 +1,7 @@
 // 按模型自己写的总案把关：招牌机制有没有真的做出来，旧账在各张卡片里有没有走样，文字里有没有生造的字。
 
+import { openingNotes } from './opening-check.js';
+
 const asText = (value) => (Array.isArray(value) ? value.join('、') : String(value ?? ''));
 const flatRow = (row) => (row && typeof row === 'object' ? Object.values(row).flat().join('｜') : String(row ?? '')).trim();
 
@@ -100,6 +102,8 @@ export function finalReading(design, parts) {
     ...(rare.length > 0 ? [`- 这几处的字很少见，多半写错了：${rare.map((r) => `「${r}」`).join('')}`] : []),
     ...ledgerOf(design).map((row) => `- 旧账「${row}」：双方卡片、条目、开场白里，谁做的、谁知道、哪年、东西在谁手里，说法一致吗`),
     '- {{user}} 自己做过、收到过的事，有没有写成“尚不知情”',
+    ...openingNotes(parts),
+    '- {{user}} 开局手里的钱和东西，会不会第一回合就把核心难题解决掉（如带着 60 金币去还 25 的债）',
     '- 年龄和出生日期、钱的单位、期限和开场日期前后对得上吗',
     ...(personas.length > 1 ? [`- 现在有 ${personas.length} 张玩家卡（${personas.map((p) => `persona:${p.id} ${p.name}`).join('、')}）；用户没要多张时，把内容合到一张再删掉多余的`] : []),
     '',

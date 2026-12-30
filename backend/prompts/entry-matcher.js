@@ -172,7 +172,7 @@ function applyNumericOp(cur, thr, operator) {
   }
 }
 
-function evaluateCondition(condition, stateMap) {
+export function evaluateCondition(condition, stateMap) {
   const { target_field, operator, value } = condition;
   if (!stateMap.has(target_field)) return false;
   const current = stateMap.get(target_field);
