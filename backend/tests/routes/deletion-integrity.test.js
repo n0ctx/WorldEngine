@@ -129,6 +129,25 @@ for (const kind of ['message', 'chat', 'writing', 'character', 'world']) {
   });
 }
 
+test('会话删除被拒时保留流连接，提交后立即中止生成并关闭 SSE', async () => {
+  const a = seed();
+  const task = store.createSessionStreamTask({ sessionId: a.id, mode: 'chat', messages: [a.m] });
+  const controller = new AbortController();
+  store.activeStreams.set(a.id, controller);
+  let ends = 0;
+  store.attachSessionStreamSse(a.id, task.id, { set() {}, on() {}, end() { ends++; } });
+  await blocked('sessions', () => remove(a.base));
+  assert.equal(controller.signal.aborted, false);
+  assert.equal(ends, 0);
+  assert.equal(store.getSessionStreamTaskSnapshot(a.id).id, task.id);
+  assert.ok((await remove(a.base)).ok);
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(ends, 1);
+  assert.equal(store.activeStreams.has(a.id), false);
+  store.emitSessionStreamEvent(a.id, { delta: '迟到的内容' }, { taskId: task.id });
+  assert.equal(store.getSessionStreamTaskSnapshot(a.id), null);
+});
+
 for (const archived of [false, true]) {
   test('删除会话后保留其它故事引用的附件，历史引用=' + archived, async () => {
     const a = seed(), b = seed();
