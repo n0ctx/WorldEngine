@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { getConfig } from './config.js';
+import { exportGlobalConfig } from './import-config-patch.js';
 import { readExportImage, runImport } from './import-export-storage.js';
 import {
   validateCharacterImportPayload,
@@ -498,50 +498,18 @@ export function importWorld(data) {
 // ─── 导出全局设置 ─────────────────────────────────────────────────────────────
 
 export function exportGlobalSettings(mode = 'chat') {
-  const config = getConfig();
+  const portableConfig = exportGlobalConfig(mode);
 
   const cssSnippets = listGlobalCssSnippetsForExport(mode);
   const regexRules = listGlobalRegexRulesForExport(mode);
 
-  const base = {
+  return {
     format: EXPORT_FORMAT_GLOBAL_SETTINGS,
     mode,
     exported_at: new Date().toISOString(),
     custom_css_snippets: cssSnippets,
     regex_rules: regexRules,
-  };
-
-  if (mode === 'writing') {
-    const writing = config.writing ?? {};
-    const writingLlm = writing.llm ?? {};
-    return {
-      ...base,
-      writing: {
-        global_system_prompt: writing.global_system_prompt ?? '',
-        global_post_prompt: writing.global_post_prompt ?? '',
-        short_term_token_budget: writing.short_term_token_budget ?? null,
-        llm: {
-          provider: writingLlm.provider ?? null,
-          provider_models: writingLlm.provider_models ?? {},
-          base_url: writingLlm.base_url ?? null,
-          model: writingLlm.model ?? '',
-          temperature: writingLlm.temperature ?? null,
-          max_tokens: writingLlm.max_tokens ?? null,
-          thinking_level: writingLlm.thinking_level ?? null,
-          sampling: writingLlm.sampling ?? null,
-        },
-      },
-    };
-  }
-
-  return {
-    ...base,
-    config: {
-      global_system_prompt: config.global_system_prompt ?? '',
-      global_post_prompt: config.global_post_prompt ?? '',
-      short_term_token_budget: config.short_term_token_budget,
-      memory_expansion_enabled: config.memory_expansion_enabled ?? true,
-    },
+    ...portableConfig,
   };
 }
 

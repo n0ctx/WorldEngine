@@ -408,6 +408,53 @@ test('写作模式全局设置只更新有效的 writing 字段', () => {
   assert.equal(imported.writing.llm.sampling.top_p, 0.9);
 });
 
+test('全局设置按模式隔离可迁移字段，不导出密钥；旧写作模型缺采样组时重置采样', () => {
+  const current = sandbox.readConfig();
+  sandbox.writeConfig({
+    ...current,
+    provider_keys: { openai: 'local-secret' },
+    global_system_prompt: '聊天',
+    memory_expansion_enabled: false,
+    writing: {
+      ...current.writing,
+      global_system_prompt: '写作',
+      llm: { ...current.writing?.llm, sampling: { top_p: 0.7 } },
+    },
+  });
+
+  const chat = exportGlobalSettings('chat');
+  const writing = exportGlobalSettings('writing');
+  assert.doesNotMatch(JSON.stringify([chat, writing]), /local-secret/);
+  assert.equal('writing' in chat, false);
+  assert.equal('config' in writing, false);
+  assert.deepEqual(Object.keys(chat.config), [
+    'global_system_prompt', 'global_post_prompt', 'short_term_token_budget', 'memory_expansion_enabled',
+  ]);
+  assert.equal(chat.config.memory_expansion_enabled, false);
+  assert.deepEqual(Object.keys(writing.writing), [
+    'global_system_prompt', 'global_post_prompt', 'short_term_token_budget', 'llm',
+  ]);
+  assert.deepEqual(Object.keys(writing.writing.llm), [
+    'provider', 'provider_models', 'base_url', 'model', 'temperature', 'max_tokens', 'thinking_level', 'sampling',
+  ]);
+  assert.equal(writing.writing.llm.sampling.top_p, 0.7);
+
+  importGlobalSettings({ ...chat, config: { global_system_prompt: 42 }, writing: { global_system_prompt: '串写' } });
+  assert.equal(sandbox.readConfig().writing.global_system_prompt, '写作');
+  importGlobalSettings({ ...writing, writing: { global_post_prompt: '仅改提示' } });
+  assert.equal(sandbox.readConfig().writing.llm.sampling.top_p, 0.7);
+  importGlobalSettings({
+    ...writing,
+    config: { global_system_prompt: '串写' },
+    writing: { llm: { model: 'legacy', api_key: 'foreign-secret' } },
+  });
+  const imported = sandbox.readConfig();
+  assert.equal(imported.global_system_prompt, '聊天');
+  assert.equal(imported.provider_keys.openai, 'local-secret');
+  assert.equal(imported.writing.llm.model, 'legacy');
+  assert.equal(imported.writing.llm.sampling.top_p, null);
+});
+
 test('导入旧版全局设置文件时忽略 context_history_rounds 旧键', () => {
   const payload = exportGlobalSettings('chat');
   payload.config.context_history_rounds = 15;
