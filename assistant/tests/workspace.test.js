@@ -117,7 +117,7 @@ test('character / persona：state 用标签写原生值，类型不符给出可�
 
   await ws.setState(charRef, { 好感度: 60 });
   assert.equal(JSON.parse(ws.read(charRef)).state.好感度, 60);
-  await assert.rejects(() => ws.setState(charRef, { 好感度: 200 }), /不符合类型 number/);
+  await assert.rejects(() => ws.setState(charRef, { 好感度: 200 }), /类型是 number，范围是 0 到 100/);
   await assert.rejects(() => ws.setState(charRef, { 魔力: 1 }), /没有字段 "魔力"。可用字段/);
 
   await ws.create('field', { target: 'persona', label: '年龄', type: 'number' });
