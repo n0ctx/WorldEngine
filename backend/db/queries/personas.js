@@ -128,7 +128,7 @@ export function deletePersonaById(id) {
   if (world?.active_persona_id === id) {
     db.prepare('UPDATE worlds SET active_persona_id = NULL WHERE id = ?').run(persona.world_id);
   }
-  db.prepare('DELETE FROM personas WHERE id = ?').run(id);
+  return db.prepare('DELETE FROM personas WHERE id = ?').run(id);
 }
 
 /**

@@ -9,7 +9,6 @@ import {
 import { getCharactersByWorldId } from '../db/queries/characters.js';
 import {
   upsertCharacterStateValues,
-  deleteCharacterStateValuesByWorldIdAndFieldKey,
 } from '../db/queries/character-state-values.js';
 import { getInitialValueJson } from './_state-field-helpers.js';
 import { createStateFieldService } from './_state-field-factory.js';
@@ -32,9 +31,6 @@ const svc = createStateFieldService({
       fieldKey: field.field_key,
       defaultValueJson: initialValue,
     })));
-  },
-  onDelete(field) {
-    deleteCharacterStateValuesByWorldIdAndFieldKey(field.world_id, field.field_key);
   },
 });
 

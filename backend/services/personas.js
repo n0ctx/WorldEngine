@@ -67,7 +67,7 @@ export async function deletePersonaService(id) {
     }),
     () => {
       deleteWritingSessionsByPersonaId(id);
-      deletePersonaById(id);
+      return deletePersonaById(id);
     },
   );
   log.info(`persona.delete  ${formatMeta({ personaId: id, worldId: persona.world_id, name: persona.name })}`);

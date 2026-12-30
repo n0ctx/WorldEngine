@@ -8,7 +8,6 @@ import {
 } from '../db/queries/persona-state-fields.js';
 import {
   upsertPersonaStateValues,
-  deletePersonaStateValuesByFieldKey,
   updatePersonaDefaultStateValuesIfNotCustomized,
 } from '../db/queries/persona-state-values.js';
 import { getPersonasByWorldId } from '../db/queries/personas.js';
@@ -35,10 +34,6 @@ const svc = createStateFieldService({
     const newDefaultJson = getInitialValueJson(field);
     // 只更新尚未被用户定制的行（当前值为 null 或等于旧默认值）
     updatePersonaDefaultStateValuesIfNotCustomized(field.world_id, field.field_key, oldDefaultJson, newDefaultJson);
-  },
-  onDelete(field) {
-    // 删除该世界所有 persona 的对应状态值行
-    deletePersonaStateValuesByFieldKey(field.world_id, field.field_key);
   },
 });
 

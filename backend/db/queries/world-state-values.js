@@ -22,14 +22,6 @@ export function getAllWorldStateValues(worldId) {
   ).all(worldId);
 }
 
-/**
- * 删除单个世界状态值（字段删除时调用）
- */
-export function deleteWorldStateValue(worldId, fieldKey) {
-  return db.prepare(
-    'DELETE FROM world_state_values WHERE world_id = ? AND field_key = ?',
-  ).run(worldId, fieldKey);
-}
 
 /**
  * 联表查询：世界状态字段定义 + 当前值，按 sort_order 升序

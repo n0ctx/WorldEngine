@@ -34,14 +34,6 @@ export function upsertCharacterStateValues(values) {
   })(values);
 }
 
-/** 删除某世界所有角色的指定状态值。 */
-export function deleteCharacterStateValuesByWorldIdAndFieldKey(worldId, fieldKey) {
-  return db.prepare(`
-    DELETE FROM character_state_values
-    WHERE field_key = ?
-      AND character_id IN (SELECT id FROM characters WHERE world_id = ?)
-  `).run(fieldKey, worldId);
-}
 
 /**
  * 获取某角色的所有状态值

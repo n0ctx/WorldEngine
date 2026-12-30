@@ -13,6 +13,10 @@
 import { createLogger, formatMeta } from './logger.js';
 
 const log = createLogger('cleanup');
+export function hasDeleteObservers(entity) {
+  return Boolean(hooks[entity]?.length);
+}
+
 const VALID_ENTITIES = ['world', 'character', 'session', 'message'];
 
 /** @type {{ world: Function[], character: Function[], session: Function[], message: Function[] }} */

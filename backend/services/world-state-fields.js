@@ -6,7 +6,7 @@ import {
   deleteWorldStateField as dbDelete,
   reorderWorldStateFields as dbReorder,
 } from '../db/queries/world-state-fields.js';
-import { upsertWorldStateValue, deleteWorldStateValue } from '../db/queries/world-state-values.js';
+import { upsertWorldStateValue } from '../db/queries/world-state-values.js';
 import { getInitialValueJson } from './_state-field-helpers.js';
 import { createStateFieldService } from './_state-field-factory.js';
 
@@ -18,9 +18,6 @@ const svc = createStateFieldService({
   },
   onUpdateDefault({ field }) {
     upsertWorldStateValue(field.world_id, field.field_key, { defaultValueJson: getInitialValueJson(field) });
-  },
-  onDelete(field) {
-    deleteWorldStateValue(field.world_id, field.field_key);
   },
 });
 

@@ -169,12 +169,3 @@ export function updatePersonaDefaultStateValuesIfNotCustomized(worldId, fieldKey
       AND (default_value_json IS NULL OR default_value_json = ?)
   `).run(newDefaultJson, worldId, fieldKey, oldDefaultJson);
 }
-
-/**
- * 删除某字段在该世界所有 persona 下的状态值行（字段删除时调用）
- */
-export function deletePersonaStateValuesByFieldKey(worldId, fieldKey) {
-  return db.prepare(
-    'DELETE FROM persona_state_values WHERE world_id = ? AND field_key = ?',
-  ).run(worldId, fieldKey);
-}

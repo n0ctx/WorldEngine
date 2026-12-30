@@ -190,6 +190,16 @@ export function deleteMessage(id) {
   return db.prepare('DELETE FROM messages WHERE id = ?').run(id);
 }
 
+export function listDeletedSessionMessages(sessionIds) {
+  return db.prepare('SELECT id FROM messages WHERE session_id IN (SELECT value FROM json_each(?)) ORDER BY rowid')
+    .pluck().all(JSON.stringify([...sessionIds]));
+}
+
+export function anyMessagesRemain(ids) {
+  return Boolean(db.prepare('SELECT 1 FROM messages WHERE id IN (SELECT value FROM json_each(?)) LIMIT 1')
+    .get(JSON.stringify([...ids])));
+}
+
 /**
  * 删除某会话下的所有消息
  */

@@ -4,7 +4,8 @@ import { createLogger } from '../utils/logger.js';
 import { DATA_ROOT, UPLOADS_DIR } from '../utils/data-dir.js';
 import { unlinkUploadFile } from '../utils/file-cleanup.js';
 import { deleteDiaryDir } from '../memory/diary-generator.js';
-import { listAttachmentReferences } from '../db/queries/messages.js';
+import { hasDeleteObservers, runOnDelete } from '../utils/cleanup-hooks.js';
+import { anyMessagesRemain, listDeletedSessionMessages, listAttachmentReferences } from '../db/queries/messages.js';
 import { listVersionAttachmentReferences } from '../db/queries/story-versions.js';
 import { listWorldImageReferences } from '../db/queries/worlds.js';
 import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
@@ -91,12 +92,15 @@ export function releaseDiaries(sessions) {
 
 // 范围、候选资源及数据库变更在同一同步事务中确定。截断消息不删除整个日记目录。
 export async function commitDeletion(resolveScope, change) {
-  const { scope, files, result } = withSessionStateTransaction(() => {
+  const { scope, files, result, notifications } = withSessionStateTransaction(() => {
     const scope = resolveScope();
     const files = collectFiles(scope);
+    const notifications = scope.messages ?? (hasDeleteObservers('message') ? listDeletedSessionMessages(scope.sessions) : []);
     deleteSessionStreamTasks([...scope.sessions]);
     const result = change(scope);
-    return { scope, files, result };
+    const incomplete = scope.messages ? anyMessagesRemain(scope.messages) : result?.changes !== 1;
+    if (incomplete) throw new Error('未能完整删除，已保留原数据');
+    return { scope, files, result, notifications };
   });
   for (const id of scope.sessions) clearStoryStream(id);
   try {
@@ -105,6 +109,12 @@ export async function commitDeletion(resolveScope, change) {
   } catch (error) {
     // 已提交的删除不能因孤立文件清理失败而被报告为可重试。
     log.warn(`delete.cleanup  ${error.message}`);
+  }
+  if (hasDeleteObservers('message')) {
+    for (const id of notifications) await runOnDelete('message', id);
+  }
+  if (!scope.messages && hasDeleteObservers('session')) {
+    for (const id of scope.sessions) await runOnDelete('session', id);
   }
   return result;
 }

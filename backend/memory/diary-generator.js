@@ -279,7 +279,13 @@ export async function checkAndGenerateDiary(sessionId, roundIndex) {
     return;
   }
 
-  if (!diaryContent || expected !== generation || !getSessionById(sessionId)) return;
+  if (!diaryContent) return;
+  publishDiary({ sessionId, roundIndex, prevDateStr, prevDateDisplay, diaryContent, expected });
+}
+
+function publishDiary({ sessionId, roundIndex, prevDateStr, prevDateDisplay, diaryContent, expected }) {
+  if (expected !== generation || !getSessionById(sessionId)) return;
+  const sid = sessionId.slice(0, 8);
 
   // 从日记正文提取摘要（第一个非空行，跳过 # 标题行）
   const summary = extractSummaryFromDiary(diaryContent);

@@ -54,6 +54,29 @@ test('玩家卡删除失败：保留当前选择、写作正文、版本和磁�
   assert.equal(next.persona_id, a.owner.id);
 });
 
+test('数据库忽略删除时不丢失会话、文件、选中玩家卡或恢复任务，也不发出删除通知', async () => {
+  const w = insertWorld(db);
+  insertPersona(db, w.id);
+  const a = seed('writing', w);
+  db.prepare('UPDATE worlds SET active_persona_id=? WHERE id=?').run(a.owner.id, w.id);
+  const { registerOnDelete } = await import('../../utils/cleanup-hooks.js');
+  const fired = [];
+  registerOnDelete('message', id => { if (id === a.m.id) fired.push(id); });
+  registerOnDelete('session', id => { if (id === a.id) fired.push(id); });
+  store.createSessionStreamTask({ sessionId: a.id, mode: 'writing', messages: [a.m] });
+  const url = '/api/personas/' + a.owner.id;
+  db.exec('CREATE TRIGGER suppress BEFORE DELETE ON personas BEGIN SELECT RAISE(IGNORE); END');
+  try { assert.equal((await remove(url)).ok, false); }
+  finally { db.exec('DROP TRIGGER suppress'); }
+  assert.deepEqual(fired, []);
+  assert.ok(store.getSessionStreamTaskSnapshot(a.id));
+  assert.equal(a.exists(), '原稿');
+  assert.ok(fs.existsSync(a.image));
+  assert.equal(db.prepare('SELECT active_persona_id FROM worlds WHERE id=?').pluck().get(w.id), a.owner.id);
+  assert.ok((await remove(url)).ok);
+  assert.deepEqual(fired, [a.m.id, a.id]);
+});
+
 test('同时删除最后两张玩家卡：被拒绝的一方保留会话、正文和附件', async () => {
   const w = insertWorld(db);
   const pair = [seed('writing', w), seed('writing', w)];

@@ -25,7 +25,6 @@ import {
   getMessageIdsBySessionId,
 } from '../db/queries/messages.js';
 import { commitDeletion } from './cleanup-registrations.js';
-import { runOnDelete } from '../utils/cleanup-hooks.js';
 
 import { getCharacterById } from '../db/queries/characters.js';
 import { resolveBaseEntities } from '../memory/state-update-context.js';
@@ -101,7 +100,6 @@ export function touchSession(id) {
 
 export async function deleteSession(id) {
   const result = await commitDeletion(() => ({ sessions: new Set([id]) }), () => dbDeleteSession(id));
-  if (result.changes) await runOnDelete('session', id);
   log.info(`session.delete  ${formatMeta({ sessionId: id })}`);
   return result;
 }
