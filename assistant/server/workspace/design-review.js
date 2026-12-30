@@ -11,7 +11,7 @@ function unbuiltStates(design, fields) {
   for (const { label } of [...fields].sort((a, b) => b.label.length - a.label.length)) rest = rest.replaceAll(label, '\u0000');
   return rest.replace(/[（(][^（()）]*[)）]/g, '').split(/[、;；/\n]/)
     .map((part) => part.trim().replace(/^(世界|玩家|角色)\./, ''))
-    .filter((part) => /^[\u3400-\u9fff]{2,8}$/.test(part) && !/^(没有|不需要|用不着|暂无)/.test(part));
+    .filter((part) => /^[\u3400-\u9fff]{2,8}$/.test(part) && !/没有|不需要|用不着|不设|无需|暂无/.test(part));
 }
 
 function factsOf(design) {

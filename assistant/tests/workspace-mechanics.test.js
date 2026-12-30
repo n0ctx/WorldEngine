@@ -112,7 +112,7 @@ test('固定不变的能力可以只决定面数，不会被要求补更新规�
   assert.doesNotMatch(receipt, /update_instruction/);
 });
 
-test('机制检查：没有骰子、状态，人物之间没有恩怨、初始态度一样的日常世界不会被要求补', async () => {
+test('机制检查：没有骰子、人物之间没有恩怨、初始态度一样的日常世界不会被要求补', async () => {
   const card = (name) => ({ kind: 'character', data: { name, system_prompt: '街坊。', state: { 好感: 5 } } });
   const { receipt } = await setup('daily', field('character', '好感', { default: 5 }), when('熟了', '角色.好感', '>=', 60), card('阿梅'), card('老丁'));
   assert.doesNotMatch(receipt, /别的角色|初始值都一样|只有 \d+ 字|骰子/);
@@ -135,6 +135,7 @@ test('总案把关：核心状态没建成时提醒；写卡片前递回基调�
   assert.match(receipt, /写卡片时对着这几条：\n- 基调：松弛\n- 不要：阴谋\n- 甲三年前借走乙的伞/);
   const later = await ws.createMany([{ kind: 'character', data: { name: '乙', system_prompt: '乙守门。' } }]);
   assert.doesNotMatch(later, /对着这几条/, '已有卡片后不再递');
+  for (const none of ['不设状态', '无需状态', '暂不需要', '没有']) assert.doesNotMatch(await createTool(ws).execute({ design: { 核心状态: none } }), /没有建成字段/, `${none} 是说不用建`);
   const revised = await createTool(ws).execute({ design: { 核心状态: '期限（世界层）' } });
   assert.match(revised, /^总案已更新/);
   assert.doesNotMatch(revised, /没有建成字段/, '总案可以单独改');

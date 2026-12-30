@@ -1,6 +1,6 @@
-// 机制检查：新建世界时，找出不会动、没人用、连不成环的状态、骰子和条目，附在写入回执里让模型接着补。
+// 机制检查：新建世界时，找出不会动、没人用的状态，掷不到的骰子档和没填全的卡片，附在写入回执里让模型接着补。
 //
-// 要连成的环：玩家行动 → 骰子 → 状态变化 → state 条目带来新处境。只看结构，不评价文笔。
+// 只看接没接上，不要求有几条条目、几个状态、几颗骰子：那由题材决定。
 
 import { getAllWorldEntries } from '../../../backend/db/queries/prompt-entries.js';
 import { listConditionsByEntryIds } from '../../../backend/db/queries/entry-conditions.js';
