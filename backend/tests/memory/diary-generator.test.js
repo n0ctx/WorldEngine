@@ -256,6 +256,28 @@ test('checkAndGenerateDiary：真实日期相同时不生成', async () => {
   assert.equal(fs.existsSync(dailyDir), false, '真实日期同天不应生成');
 });
 
+for (const action of ['clear', 'delete']) {
+  test('日记模型返回前清理，不能重新写回文件和条目：' + action, async () => {
+    resetMockEnv();
+    process.env.MOCK_LLM_COMPLETE = '不应写回的日记';
+    const world = insertWorld(sandbox.db);
+    const { id } = insertSession(sandbox.db, { world_id: world.id, diary_date_mode: 'real' });
+    for (const round of [1, 2]) {
+      makeRound(sandbox.db, id, { round_index: round, userContent: '跨日', asstContent: '正文',
+        created_at: Date.UTC(2024, 0, round, 4) });
+    }
+    const { checkAndGenerateDiary } = await freshImport('backend/memory/diary-generator.js');
+    const { clearAllDiaryData } = await freshImport('backend/services/worlds.js');
+    const { deleteSession } = await freshImport('backend/services/sessions.js');
+    const pending = checkAndGenerateDiary(id, 2);
+    if (action === 'clear') clearAllDiaryData();
+    else await deleteSession(id);
+    await pending;
+    assert.equal(fs.existsSync(path.join(sandbox.root, 'daily', id)), false);
+    assert.equal(sandbox.db.prepare('SELECT id FROM daily_entries WHERE session_id = ?').get(id), undefined);
+  });
+}
+
 test('checkAndGenerateDiary：真实日期跨日时生成日记', async () => {
   resetMockEnv();
   const diaryBody = '# 2024年1月15日\n\n今日任务完成。\n\n---\n\n详细记录。';

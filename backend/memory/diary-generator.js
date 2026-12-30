@@ -23,7 +23,7 @@ import path from 'node:path';
 
 import * as llm from '../llm/index.js';
 import { getSessionById } from '../db/queries/sessions.js';
-import { getAllTurnRecordsBySessionId } from '../db/queries/turn-records.js';
+import { getAllTurnRecordsBySessionId, getLatestTurnRecord } from '../db/queries/turn-records.js';
 import { upsertDailyEntry } from '../db/queries/daily-entries.js';
 import { getMessageById } from '../db/queries/messages.js';
 import { getWorldProfileAtRound } from '../db/queries/state-memory.js';
@@ -35,6 +35,22 @@ import { DATA_ROOT } from '../utils/data-dir.js';
 import { toPromptMessage } from '../utils/turn-dialogue.js';
 
 const log = createLogger('diary');
+
+// 清空成功后，已排队和正在请求模型的旧任务都不能重新发布日记。
+let generation = 0;
+
+export function invalidateDiaryGeneration() {
+  generation++;
+}
+
+export function createDiaryTask(sessionId) {
+  const expected = generation;
+  return async () => {
+    if (expected !== generation) return;
+    const latest = getLatestTurnRecord(sessionId);
+    if (latest) await checkAndGenerateDiary(sessionId, latest.round_index);
+  };
+}
 
 
 // ─── 日期解析 ─────────────────────────────────────────────────────
@@ -240,6 +256,7 @@ export async function checkAndGenerateDiary(sessionId, roundIndex) {
   }
 
   // LLM 生成日记
+  const expected = generation;
   let diaryContent;
   try {
     const prompt = [{
@@ -262,21 +279,12 @@ export async function checkAndGenerateDiary(sessionId, roundIndex) {
     return;
   }
 
-  if (!diaryContent) return;
+  if (!diaryContent || expected !== generation || !getSessionById(sessionId)) return;
 
   // 从日记正文提取摘要（第一个非空行，跳过 # 标题行）
   const summary = extractSummaryFromDiary(diaryContent);
 
-  // 写文件
-  try {
-    writeDiaryFile(sessionId, prevDateStr, diaryContent);
-    log.info(`FILE WRITTEN  ${formatMeta({ session: sid, date: prevDateStr })}`);
-  } catch (err) {
-    log.warn(`FILE WRITE FAIL  ${formatMeta({ session: sid, date: prevDateStr, error: err.message })}`);
-    return;
-  }
-
-  // 写 DB
+  // 正文以数据库为准，落库失败不得覆盖旧版磁盘副本。
   upsertDailyEntry({
     session_id: sessionId,
     date_str: prevDateStr,
@@ -285,6 +293,12 @@ export async function checkAndGenerateDiary(sessionId, roundIndex) {
     summary,
     triggered_by_round_index: roundIndex,
   });
+
+  try {
+    writeDiaryFile(sessionId, prevDateStr, diaryContent);
+  } catch (err) {
+    log.warn(`FILE WRITE FAIL  ${formatMeta({ session: sid, date: prevDateStr, error: err.message })}`);
+  }
 
   log.info(`DONE  ${formatMeta({ session: sid, date: prevDateStr, round: roundIndex, summaryLen: summary.length })}`);
 }

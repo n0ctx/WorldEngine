@@ -1,6 +1,5 @@
-import { getLatestTurnRecord } from '../../../db/queries/turn-records.js';
 import { updateAllStates } from '../../../memory/combined-state-updater.js';
-import { checkAndGenerateDiary } from '../../../memory/diary-generator.js';
+import { createDiaryTask } from '../../../memory/diary-generator.js';
 import { generateDanmaku } from '../../../memory/danmaku-generator.js';
 import { generateTitle } from '../../../memory/summarizer.js';
 import { createTurnRecord, generateTurnIndex } from '../../../memory/turn-summarizer.js';
@@ -87,10 +86,7 @@ export function buildTurnPostgenTasks({
     {
       label: 'diary',
       priority: 4,
-      fn: async () => {
-        const latest = getLatestTurnRecord(sessionId);
-        if (latest) await checkAndGenerateDiary(sessionId, latest.round_index);
-      },
+      fn: createDiaryTask(sessionId),
       sseEvent: 'diary_updated',
       ssePayload: () => ({ type: 'diary_updated' }),
       keepSseAlive: true,

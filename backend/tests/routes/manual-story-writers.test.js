@@ -89,7 +89,7 @@ test('生成时同会话的手动写入返回 409，读取和其他会话不受�
     assert.equal((await location(other.session)).status, 200);
     for (const [method, path] of [
       ['POST', `${writing}/retitle`], ['POST', `${writing}/chapter-titles/1/retitle`],
-      ['PUT', `${writing}/chapter-titles/1`], ['PUT', `${session}/context/blocks/block`],
+      ['PUT', `${session}/title`], ['PUT', `${writing}/chapter-titles/1`], ['PUT', `${session}/context/blocks/block`],
       ['DELETE', `${session}/context/blocks/block`], ['POST', `${session}/state-memory/entities`],
       ['DELETE', `${session}/state-memory/entities/entity`], ['PATCH', `${session}/world-state-values/key`],
       ['PATCH', `${session}/persona-state-values/key`], ['PATCH', `${session}/character-state-values/card/key`],

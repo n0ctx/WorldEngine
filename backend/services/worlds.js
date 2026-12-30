@@ -6,7 +6,7 @@ import {
   deleteWorld as dbDeleteWorld,
   reorderWorlds as dbReorderWorlds,
 } from '../db/queries/worlds.js';
-import { commitDeletion } from './cleanup-registrations.js';
+import { commitDeletion, releaseDiaries } from './cleanup-registrations.js';
 import { runOnDelete } from '../utils/cleanup-hooks.js';
 import {
   getWorldStateFieldsByWorldId,
@@ -16,7 +16,7 @@ import { upsertWorldStateValue } from '../db/queries/world-state-values.js';
 import { upsertPersona } from '../db/queries/personas.js';
 import { getAllWorldSessionIds, getSessionIdsByWorldId } from '../db/queries/characters.js';
 import { deleteDailyEntriesBySessionIds } from '../db/queries/daily-entries.js';
-import { deleteDiaryDir } from '../memory/diary-generator.js';
+import { invalidateDiaryGeneration } from '../memory/diary-generator.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
 import { DEFAULT_WORLD_STATE_FIELDS } from '../utils/default-state-fields.js';
 import { pickSamplingOverrides } from '../utils/constants.js';
@@ -95,5 +95,6 @@ export async function deleteWorld(id) {
 export function clearAllDiaryData() {
   const sessionIds = getAllWorldSessionIds();
   deleteDailyEntriesBySessionIds(sessionIds);
-  for (const sessionId of sessionIds) deleteDiaryDir(sessionId);
+  invalidateDiaryGeneration();
+  releaseDiaries(sessionIds);
 }

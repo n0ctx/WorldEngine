@@ -81,7 +81,7 @@ async function releaseFiles(files) {
   await Promise.all([...files].filter(file => !live.has(fileKey(file)) && isRegularUpload(file)).map(unlinkUploadFile));
 }
 
-function releaseDiaries(sessions) {
+export function releaseDiaries(sessions) {
   const daily = path.join(DATA_ROOT, 'daily');
   if (!isRealDirectory(daily)) return;
   for (const id of sessions) {
