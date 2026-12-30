@@ -1,4 +1,4 @@
-import { withDiceRolled } from '../utils/round-dice.js';
+import { SNAPSHOT_PATCHES } from './stream-snapshot-patches.js';
 import { randomUUID } from 'node:crypto';
 import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
 
@@ -300,13 +300,6 @@ function applyAssistantToMessages(task, assistant) {
   }
   task.messages = [...task.messages, assistant];
 }
-
-// 各类事件对任务快照的改动
-const SNAPSHOT_PATCHES = {
-  entries_activated: (_task, { entries }) => ({ activatedEntries: Array.isArray(entries) ? entries : [] }),
-  dice_rolled: (task, payload) => ({ messages: withDiceRolled(task.messages, payload) }),
-  error: (_task, { error }) => ({ status: 'failed', error: error || 'stream failed' }),
-};
 
 function applyEvent(task, payload) {
   if (!task || !payload) return;
