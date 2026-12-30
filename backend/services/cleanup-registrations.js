@@ -8,9 +8,7 @@ import { hasDeleteObservers, runOnDelete } from '../utils/cleanup-hooks.js';
 import { anyMessagesRemain, listDeletedSessionMessages, listAttachmentReferences } from '../db/queries/messages.js';
 import { listVersionAttachmentReferences } from '../db/queries/story-versions.js';
 import { listWorldImageReferences } from '../db/queries/worlds.js';
-import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
-import { deleteSessionStreamTasks } from '../db/queries/session-stream-tasks.js';
-import { clearStoryStream } from './session-stream-task-store.js';
+import { commitStreamReset } from './session-stream-task-store.js';
 
 const log = createLogger('cleanup');
 const SAFE_ID = /^[\w-]+$/;
@@ -92,17 +90,14 @@ export function releaseDiaries(sessions) {
 
 // 范围、候选资源及数据库变更在同一同步事务中确定。截断消息不删除整个日记目录。
 export async function commitDeletion(resolveScope, change) {
-  const { scope, files, result, notifications } = withSessionStateTransaction(() => {
-    const scope = resolveScope();
+  const { scope, files, result, notifications } = commitStreamReset(resolveScope, scope => {
     const files = collectFiles(scope);
     const notifications = scope.messages ?? (hasDeleteObservers('message') ? listDeletedSessionMessages(scope.sessions) : []);
-    deleteSessionStreamTasks([...scope.sessions]);
     const result = change(scope);
     const incomplete = scope.messages ? anyMessagesRemain(scope.messages) : result?.changes !== 1;
     if (incomplete) throw new Error('未能完整删除，已保留原数据');
     return { scope, files, result, notifications };
   });
-  for (const id of scope.sessions) clearStoryStream(id);
   try {
     if (!scope.messages) releaseDiaries(scope.sessions);
     await releaseFiles(files);

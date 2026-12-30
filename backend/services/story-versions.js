@@ -8,9 +8,7 @@ import { getKeywordActiveState, setKeywordActiveState } from '../db/queries/sess
 import { getSessionById, setStoryLabel } from '../db/queries/sessions.js';
 import { getDailyEntriesBySessionId, captureDiaryBodies } from '../db/queries/daily-entries.js';
 import { saveVersion, restoreVersion, listVersions } from '../db/queries/story-versions.js';
-import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
-import { deleteSessionStreamTask } from '../db/queries/session-stream-tasks.js';
-import { clearStoryStream } from './session-stream-task-store.js';
+import { commitStreamReset } from './session-stream-task-store.js';
 import { deleteDiaryFile } from '../memory/diary-generator.js';
 
 export { listVersions };
@@ -37,15 +35,13 @@ function captureLegacyDiaries(sessionId, entries) {
 // 旧版本、改写和新稿在一次短事务内提交。失败不需要补偿操作，也不保留半份存档。
 export function commitStory(sessionId, { label, reason, switching = false, streaming = false }, change) {
   const entries = getDailyEntriesBySessionId(sessionId);
-  const result = withSessionStateTransaction(() => {
+  const result = commitStreamReset(() => ({ sessions: streaming ? [] : [sessionId] }), () => {
     const session = getSessionById(sessionId);
     captureLegacyDiaries(sessionId, entries);
     saveVersion(sessionId, label || session.story_label || reason);
-    if (!streaming) deleteSessionStreamTask(sessionId);
     if (!switching) setStoryLabel(sessionId, null);
     return change();
   });
-  if (!streaming) clearStoryStream(sessionId);
   // 版本化后的正文以数据库为准；旧文件不能暴露给其它版本。
   releaseDiaryFiles(sessionId, entries.map(entry => entry.date_str));
   return result;

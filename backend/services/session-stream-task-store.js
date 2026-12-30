@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
 
 import {
   deleteSessionStreamTask,
@@ -101,7 +102,18 @@ function writeSse(res, payload) {
 // 流式请求和恢复快照共用会话生命周期。
 export const activeStreams = new Map();
 
-export function clearStoryStream(sessionId) {
+// 旧任务与正文同时从数据库失效；仅在最外层事务成功后撤销内存任务和 SSE。
+export function commitStreamReset(resolveScope, change) {
+  const { scope, result } = withSessionStateTransaction(() => {
+    const scope = resolveScope();
+    deleteSessionStreamTasks([...scope.sessions]);
+    return { scope, result: change(scope) };
+  });
+  for (const id of scope.sessions) clearStoryStream(id);
+  return result;
+}
+
+function clearStoryStream(sessionId) {
   activeStreams.get(sessionId)?.abort();
   activeStreams.delete(sessionId);
   cancelProgressFlush(sessionId);
