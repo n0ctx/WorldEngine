@@ -12,7 +12,7 @@ import {
 } from '../services/writing-sessions.js';
 import { getCharactersByWorldId } from '../services/characters.js';
 import { getWorldById } from '../services/worlds.js';
-import { waitForQueueIdle } from '../utils/async-queue.js';
+import { manualStoryWriter } from '../app/shared/http/story-handlers.js';
 import { ALL_MESSAGES_LIMIT } from '../utils/constants.js';
 import { generateChapterTitle } from '../memory/chapter-title-generator.js';
 import { groupChapterMessages } from '../utils/chapter-detector.js';
@@ -103,7 +103,7 @@ router.get('/:worldId/writing-sessions/:sessionId/chapter-titles', (req, res) =>
  res.json(getChapterTitlesBySessionId(sessionId));
 });
 
-router.put('/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex', (req, res) => {
+router.put('/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex', manualStoryWriter((req, res) => {
   const { sessionId, chapterIndex } = req.params;
   const { title } = req.body;
   if (!title || typeof title !== 'string' || !title.trim()) {
@@ -119,9 +119,9 @@ router.put('/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex',
  if (!getSessionInWorld(req, res)) return;
   renameChapterTitle(sessionId, Number(chapterIndex), title);
   res.json({ success: true });
-});
+}));
 
-router.post('/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex/retitle', async (req, res) => {
+router.post('/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex/retitle', manualStoryWriter(async (req, res) => {
   const { sessionId, chapterIndex } = req.params;
  if (!getSessionInWorld(req, res)) return;
 
@@ -134,7 +134,6 @@ router.post('/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex/
   }
 
   try {
-    await waitForQueueIdle(sessionId);
     const title = await generateChapterTitle(sessionId, idx, chapterMsgs);
     if (!title) {
       log.error(
@@ -157,7 +156,7 @@ router.post('/:worldId/writing-sessions/:sessionId/chapter-titles/:chapterIndex/
     );
     res.status(500).json({ error: err.message });
   }
-});
+}));
 
 router.post('/:worldId/writing-sessions/:sessionId/retitle', handlers.retitle);
 

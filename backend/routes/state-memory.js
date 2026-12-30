@@ -20,6 +20,7 @@
  */
 
 import { Router } from 'express';
+import { manualStoryWriter } from '../app/shared/http/story-handlers.js';
 import {
   getStateMemory, createEntity, createEntityFromCard, updateEntity, retireEntity, updateEntityField, updateWorld,
   createRelation, deleteRelation, createThread, updateThread,
@@ -59,23 +60,27 @@ function handleAnalyze(fn) {
   };
 }
 
+function mutate(fn) {
+  return manualStoryWriter(handle(fn));
+}
+
 router.get('/:sessionId/state-memory', handle((req) => getStateMemory(req.params.sessionId)));
 
-router.post('/:sessionId/state-memory/entities', handle((req) => createEntity(req.params.sessionId, req.body)));
+router.post('/:sessionId/state-memory/entities', mutate((req) => createEntity(req.params.sessionId, req.body)));
 
-router.post('/:sessionId/state-memory/entities/from-card', handle((req) => (
+router.post('/:sessionId/state-memory/entities/from-card', mutate((req) => (
   createEntityFromCard(req.params.sessionId, req.body)
 )));
 
-router.patch('/:sessionId/state-memory/entities/:entityId', handle((req) => (
+router.patch('/:sessionId/state-memory/entities/:entityId', mutate((req) => (
   updateEntity(req.params.sessionId, req.params.entityId, req.body)
 )));
 
-router.delete('/:sessionId/state-memory/entities/:entityId', handle((req) => (
+router.delete('/:sessionId/state-memory/entities/:entityId', mutate((req) => (
   retireEntity(req.params.sessionId, req.params.entityId)
 )));
 
-router.patch('/:sessionId/state-memory/entities/:entityId/fields/:fieldKey', handle((req) => (
+router.patch('/:sessionId/state-memory/entities/:entityId/fields/:fieldKey', mutate((req) => (
   updateEntityField(req.params.sessionId, req.params.entityId, req.params.fieldKey, req.body)
 )));
 
@@ -83,17 +88,17 @@ router.post('/:sessionId/state-memory/entities/:entityId/analyze', handleAnalyze
   analyzeEntityForCard(req.params.sessionId, req.params.entityId)
 )));
 
-router.patch('/:sessionId/state-memory/world', handle((req) => updateWorld(req.params.sessionId, req.body)));
+router.patch('/:sessionId/state-memory/world', mutate((req) => updateWorld(req.params.sessionId, req.body)));
 
-router.post('/:sessionId/state-memory/relations', handle((req) => createRelation(req.params.sessionId, req.body)));
+router.post('/:sessionId/state-memory/relations', mutate((req) => createRelation(req.params.sessionId, req.body)));
 
-router.delete('/:sessionId/state-memory/relations/:relationId', handle((req) => (
+router.delete('/:sessionId/state-memory/relations/:relationId', mutate((req) => (
   deleteRelation(req.params.sessionId, req.params.relationId)
 )));
 
-router.post('/:sessionId/state-memory/threads', handle((req) => createThread(req.params.sessionId, req.body)));
+router.post('/:sessionId/state-memory/threads', mutate((req) => createThread(req.params.sessionId, req.body)));
 
-router.patch('/:sessionId/state-memory/threads/:threadId', handle((req) => (
+router.patch('/:sessionId/state-memory/threads/:threadId', mutate((req) => (
   updateThread(req.params.sessionId, req.params.threadId, req.body)
 )));
 

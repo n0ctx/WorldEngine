@@ -128,17 +128,21 @@ export function clearPending(sessionId, minPriority) {
   }
 }
 
+export function isQueueBusy(sessionId) {
+  const q = queues.get(sessionId);
+  return Boolean(q && (q.running || q.items.length));
+}
+
 /**
  * 等待指定 session 当前队列完全空闲。
  * 用于重新生成/编辑前，确保已入队的状态整理、turn record、日记等任务
  * 不会和即将开始的新一轮截断、回滚、生成互相覆盖。
  */
 export function waitForQueueIdle(sessionId) {
-  const q = queues.get(sessionId);
-  if (!q || (!q.running && q.items.length === 0)) {
+  if (!isQueueBusy(sessionId)) {
     return Promise.resolve();
   }
   return new Promise((resolve) => {
-    q.idleWaiters.push(resolve);
+    queues.get(sessionId).idleWaiters.push(resolve);
   });
 }

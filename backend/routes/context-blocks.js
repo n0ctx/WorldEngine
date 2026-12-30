@@ -11,6 +11,7 @@
  */
 
 import express from 'express';
+import { manualStoryWriter } from '../app/shared/http/story-handlers.js';
 import { getSessionById } from '../db/queries/sessions.js';
 import {
   CONTEXT_BLOCK_NOT_FOUND,
@@ -46,11 +47,15 @@ router.get('/:sessionId/context/blocks/:blockId/source', withSession((req, res, 
   res.json(getContextBlockSource(sessionId, req.params.blockId, { full: req.query.full === '1' }))
 )));
 
-router.put('/:sessionId/context/blocks/:blockId', withSession((req, res, sessionId) => (
+function mutateBlock(handler) {
+  return manualStoryWriter(withSession(handler));
+}
+
+router.put('/:sessionId/context/blocks/:blockId', mutateBlock((req, res, sessionId) => (
   res.json({ block: editContextBlock(sessionId, req.params.blockId, req.body ?? {}) })
 )));
 
-router.delete('/:sessionId/context/blocks/:blockId', withSession((req, res, sessionId) => (
+router.delete('/:sessionId/context/blocks/:blockId', mutateBlock((req, res, sessionId) => (
   res.json(restoreContextBlock(sessionId, req.params.blockId))
 )));
 

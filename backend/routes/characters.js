@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { storyWriter } from '../app/shared/http/story-handlers.js';
 import {
   createCharacter,
   getCharacterById,
@@ -29,7 +30,7 @@ router.get('/worlds/:worldId/characters', (req, res) => {
 });
 
 // POST /api/worlds/:worldId/characters/from-entity — 把状态记忆实体制成公共角色卡
-router.post('/worlds/:worldId/characters/from-entity', (req, res) => {
+router.post('/worlds/:worldId/characters/from-entity', storyWriter((req, res) => {
   const { worldId } = req.params;
   const world = getWorldById(worldId);
   if (!assertExists(res, world, '世界不存在')) return;
@@ -48,7 +49,7 @@ router.post('/worlds/:worldId/characters/from-entity', (req, res) => {
   } catch (err) {
     sendEntityCardError(res, err, { log, ns: 'characters' });
   }
-});
+}, { manual: true, identify: req => req.body?.session_id }));
 
 // POST /api/worlds/:worldId/characters — 创建角色
 router.post('/worlds/:worldId/characters', (req, res) => {

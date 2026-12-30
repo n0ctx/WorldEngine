@@ -17,6 +17,7 @@
  */
 
 import { Router } from 'express';
+import { manualStoryWriter } from '../app/shared/http/story-handlers.js';
 import { getSessionById } from '../db/queries/sessions.js';
 import { assertExists } from '../utils/route-helpers.js';
 import { getCharacterById } from '../db/queries/characters.js';
@@ -48,7 +49,7 @@ function resolveSessionWorldId(session) {
 
 /** 世界 / 玩家两层的会话运行时值 PATCH：两者都按会话所属世界写入 */
 function patchWorldScopedValue(upsert) {
-  return (req, res) => {
+  return manualStoryWriter((req, res) => {
     const { sessionId, fieldKey } = req.params;
     const session = getSessionById(sessionId);
     if (!assertExists(res, session, '会话不存在')) return;
@@ -60,17 +61,17 @@ function patchWorldScopedValue(upsert) {
     const { value_json } = req.body;
     upsert(sessionId, worldId, fieldKey, value_json ?? null);
     res.json({ ok: true });
-  };
+  });
 }
 
 function clearSessionValues(clear) {
-  return (req, res) => {
+  return manualStoryWriter((req, res) => {
     const { sessionId } = req.params;
     const session = getSessionById(sessionId);
     if (!assertExists(res, session, '会话不存在')) return;
     clear(sessionId);
     res.json({ success: true });
-  };
+  });
 }
 
 // ── GET /api/sessions/:sessionId/state-values ─────────────────────
@@ -106,14 +107,14 @@ router.patch('/:sessionId/persona-state-values/:fieldKey', patchWorldScopedValue
 
 // ── PATCH /api/sessions/:sessionId/character-state-values/:characterId/:fieldKey
 
-router.patch('/:sessionId/character-state-values/:characterId/:fieldKey', (req, res) => {
+router.patch('/:sessionId/character-state-values/:characterId/:fieldKey', manualStoryWriter((req, res) => {
   const { sessionId, characterId, fieldKey } = req.params;
   const session = getSessionById(sessionId);
   if (!assertExists(res, session, '会话不存在')) return;
   const { value_json } = req.body;
   upsertSessionCharacterStateValue(sessionId, characterId, fieldKey, value_json ?? null);
   res.json({ ok: true });
-});
+}));
 
 // ── DELETE /api/sessions/:sessionId/world-state-values ────────────
 
@@ -139,7 +140,7 @@ router.get('/:sessionId/characters/:characterId/state-values', (req, res) => {
 
 // ── DELETE /api/sessions/:sessionId/characters/:characterId/state-values
 
-router.delete('/:sessionId/characters/:characterId/state-values', (req, res) => {
+router.delete('/:sessionId/characters/:characterId/state-values', manualStoryWriter((req, res) => {
   const { sessionId, characterId } = req.params;
   clearSingleCharacterSessionStateValues(sessionId, characterId);
 
@@ -147,6 +148,6 @@ router.delete('/:sessionId/characters/:characterId/state-values', (req, res) => 
   if (!charObj) return res.json([]);
 
   res.json(getCharacterStateValuesAfterReset(characterId, charObj.world_id));
-});
+}));
 
 export default router;

@@ -4,7 +4,6 @@ import { getOrCreatePersona } from '../../../services/personas.js';
 import { createEditAssistantHandler } from './edit-assistant.js';
 import { getMessageById, getRegenerationOriginals } from '../../../services/sessions.js';
 import { generateTitle } from '../../../memory/summarizer.js';
-import { waitForQueueIdle } from '../../../utils/async-queue.js';
 import { ALL_MESSAGES_LIMIT } from '../../../utils/constants.js';
 import { formatMeta } from '../../../utils/logger.js';
 import { stripThinkBlocksFromText } from '../../../utils/turn-dialogue.js';
@@ -14,7 +13,7 @@ import { buildTurnContext } from '../../turn/build-turn-context.js';
 import { runTurnContinue } from '../../turn/run-turn-continue.js';
 import { runTurnRegenerate } from '../../turn/run-turn-regenerate.js';
 import { runTurnStream } from '../../turn/run-turn-stream.js';
-import { storyHandlers, storyWriter } from './story-handlers.js';
+import { manualStoryWriter, storyHandlers, storyWriter } from './story-handlers.js';
 import {
   attachSessionStreamSse,
   buildSessionStreamSnapshot,
@@ -122,19 +121,18 @@ export function createTurnHandlers({ mode, resolveSession, emitSse, logNs, guard
     editAssistant: storyWriter(createEditAssistantHandler({ mode, resolveSession, badRequest, log, logNs })),
 
     /** 手动重命名会话：与 postgen 的自动起名走同一条副模型路径 */
-    retitle: async (req, res) => {
+    retitle: manualStoryWriter(async (req, res) => {
       const { sessionId } = req.params;
       if (!resolveSession(req, res)) return;
 
       try {
-        await waitForQueueIdle(sessionId);
         const title = await generateTitle(sessionId);
         if (!title) return res.json({ title: null });
         res.json({ title });
       } catch (err) {
         return unhandled(req, res, err);
       }
-    },
+    }),
   };
 }
 
