@@ -36,51 +36,52 @@ function planCreate(session, { kind, data }, world, ctx) {
     case 'character': return planCreateCharacter(targetWorld(), data, ctx);
     case 'persona': return planCreatePersona(targetWorld(), data, ctx);
     case 'dice': return planCreateDie(targetWorld(), data, ctx);
-    case 'css': return planCreateCss(data);
-    case 'regex': return planCreateRegex(data, worldRef ? targetWorld() : session.worldId);
+    case 'css': return planCreateCss(data, ctx);
+    case 'regex': return planCreateRegex(data, worldRef ? targetWorld() : session.worldId, ctx);
     default: return fail(`kind 只能是 ${CREATE_KINDS.join(' / ')}`);
   }
 }
 
-const createItems = (session, items, world) => runBatch(items, {
+const createLabel = (item) => `${item?.kind ?? '?'}${labelOfData(item?.data)}`;
+const sameName = (world, name) => world.name.trim() === String(name ?? '').trim();
+
+const createItems = (session, items, { world, worldReceipt } = {}) => runBatch(items, {
   verb: '已创建',
   max: MAX_BATCH_ITEMS,
-  labelOf: (item) => `${item?.kind ?? '?'}${labelOfData(item?.data)}`,
+  labelOf: createLabel,
   rankOf: (item) => rankOfKind(item?.kind),
   keepValid: true,
-  plan: (item, ctx) => planCreate(session, item ?? {}, world, ctx),
+  plan: (item, ctx) => (worldReceipt && item?.kind === 'world' ? async () => worldReceipt : planCreate(session, item ?? {}, world, ctx)),
 });
 
-// 重发时世界已经建好：沿用它，不再建一个同名的。
-async function ensureWorld(session, item) {
+// 重发时世界已经建好（这次运行里，或同一对话的上一次运行里）：沿用并更新它，不再建一个同名的。
+async function ensureWorld(session, data) {
   const built = session.builtWorldId ? getWorldById(session.builtWorldId) : null;
-  if (built && built.name === item.data?.name) {
-    session.worldId = built.id;
-    return `沿用刚建好的 world:${built.id}（${built.name}）`;
-  }
-  return createItems(session, [item]);
+  if (!built || !sameName(built, data?.name)) return planCreateWorld(session, data)();
+  await planUpdateWorld(built.id, data)();
+  session.worldId = built.id;
+  session.reviewWorldId = built.id;
+  return `已创建 world:${built.id}（${built.name}，之前已建好，沿用并按这次的内容更新）`;
 }
 
-// 其余各项要等世界建好才能校验，所以世界先单独落库；后面有失败时也要告诉模型世界已经在了。
+// 其余各项要等世界建好才能校验，所以世界先单独落库，再和其余各项一起出回执。
 async function createWithWorld(session, items) {
-  const worlds = items.filter((item) => item?.kind === 'world');
-  if (worlds.length > 1) fail('一次只能建一个世界；把第二个世界和它的内容放进下一次 create');
-  const receipt = await ensureWorld(session, worlds[0]);
-  const rest = items.filter((item) => item?.kind !== 'world');
-  if (rest.length === 0) return receipt;
+  const index = items.findIndex((item) => item?.kind === 'world');
+  if (items.some((item, i) => i !== index && item?.kind === 'world')) fail('一次只能建一个世界；把第二个世界和它的内容放进下一次 create');
+  let worldReceipt;
   try {
-    return `${receipt}\n${await createItems(session, rest)}`;
+    worldReceipt = await ensureWorld(session, items[index].data);
   } catch (err) {
-    err.message = `${err.message}\n${receipt}；重发时不用再写 world，序号从 world 之外的第一项数起`;
-    err.partial = true;
-    throw err;
+    if (items.length === 1) throw err;
+    fail(`整批未写入（共 ${items.length} 项，1 项有问题）：第 ${index + 1} 项 ${createLabel(items[index])}：${err.message}`);
   }
+  return createItems(session, items, { worldReceipt });
 }
 
 export async function createWorkspaceResources(session, items, world) {
   const hasWorld = Array.isArray(items) && items.some((item) => item?.kind === 'world');
   if (hasWorld && items.length > MAX_BATCH_ITEMS) fail(`一次最多 ${MAX_BATCH_ITEMS} 项，收到 ${items.length} 项；请拆成多次调用（未写入任何内容）`);
-  return hasWorld ? createWithWorld(session, items) : createItems(session, items, world);
+  return hasWorld ? createWithWorld(session, items) : createItems(session, items, { world });
 }
 
 function labelOfData(data) {

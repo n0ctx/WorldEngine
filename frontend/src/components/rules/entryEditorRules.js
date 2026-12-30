@@ -17,6 +17,7 @@ const NUMERIC_OPS = [
 const TEXT_OPS = [
   { value: '包含', label: '包含' },
   { value: '等于', label: '等于' },
+  { value: '!=', label: '不等于' },
   { value: '不包含', label: '不包含' },
 ];
 export const SCOPE_OPTIONS = [

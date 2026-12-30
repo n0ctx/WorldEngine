@@ -18,6 +18,9 @@ export function createWorkspace(context = {}) {
   const session = {
     worldId: context.worldId ?? null,
     characterId: context.characterId ?? null,
+    // builtWorldId：这次对话里建过的世界，重发时沿用；reviewWorldId：这次运行里建的，写入后附机制检查
+    builtWorldId: context.builtWorldId ?? null,
+    reviewWorldId: null,
   };
   return {
     session,

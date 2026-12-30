@@ -97,8 +97,8 @@ function assertTriggerComplete(final) {
 }
 
 // 写了 conditions 时换成归一后的条件；没写时不加这个键，否则会清空已有条件。
-function withConditions(worldId, input, ctx) {
-  return input.conditions ? { ...input, conditions: resolveConditions(worldId, input.conditions, ctx) } : input;
+function withConditions(worldId, input, ctx, kept) {
+  return input.conditions ? { ...input, conditions: resolveConditions(worldId, input.conditions, ctx, kept) } : input;
 }
 
 function toEntryOp(data) {
@@ -158,7 +158,7 @@ export function planUpdateEntry(id, data, ctx) {
   const input = withConditions(entry.world_id, parseFields(data, ENTRY_SPEC, 'entry', {
     keywords: { current: () => current.keywords },
     conditions: { current: () => current.conditions, ...CONDITION_PATCH },
-  }), ctx);
+  }), ctx, current.conditions);
   requireObjectKeys(input, 'entry 没有要修改的字段');
   // 给常驻条目补关键词 / 给非状态条目补条件时，顺带切换触发类型，否则新内容不会生效。
   if (!('trigger' in input)) {

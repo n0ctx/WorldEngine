@@ -13,7 +13,7 @@ import { createWorkspace } from './workspace/index.js';
 import { buildWrappedTools } from './tools/index.js';
 import { createContextGuard } from './context-guard.js';
 import { withSummary } from './context-summary.js';
-import { buildSystemPrompt, resolveWorkingWorldId } from './system-prompt.js';
+import { buildSystemPrompt, resolveBuiltWorldId, resolveWorkingWorldId } from './system-prompt.js';
 import { appendUserMessages, createAfterReply, createBeforeTurn } from './turn-hooks.js';
 
 const log = createLogger('as-agent', 'cyan');
@@ -137,7 +137,7 @@ async function runAgentTurn(task, { input, resumed, userMessages, emitFn, runId 
     const runStart = task.messages.length;
     emitFn({ type: SSE_EVENTS.TASK_SNAPSHOT, taskId: task.id, task: taskStore.buildTaskSnapshot(task) });
 
-    const workspace = createWorkspace({ ...task.context, worldId: resolveWorkingWorldId(task) });
+    const workspace = createWorkspace({ ...task.context, worldId: resolveWorkingWorldId(task), builtWorldId: resolveBuiltWorldId(task) });
     const tools = buildWrappedTools(workspace, emitFn, {
       cancelCheck: () => task.status === 'cancelled',
       onCancelLog: (tool) => log.warn(`TOOL_CANCELLED_MID_FLIGHT  ${formatMeta({ runId, taskId: task.id, tool })}`),

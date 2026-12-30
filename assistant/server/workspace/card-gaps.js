@@ -2,7 +2,8 @@
 
 import { getEditableProfileFields, parseProfileDefaults } from '../../../backend/memory/state-memory-schema.js';
 
-const LEFTOVER = /〈[^〈〉]*〉/;
+// 与 docs/world.md、docs/character.md 示例里的占位写法一致
+const LEFTOVER = /\[填[：:][^\]]*\]/;
 const CARD_KINDS = [
   { list: 'personas', kind: 'persona', entityType: 'player', required: ['system_prompt'] },
   { list: 'characters', kind: 'character', entityType: 'character', required: ['system_prompt', 'post_prompt', 'first_message'] },
@@ -15,7 +16,7 @@ export function leftoverPlaceholders({ entries, dice, personas, characters }) {
     ...[...personas, ...characters].map((c) => [c.name, [c.system_prompt, c.post_prompt, c.first_message].join('\n')]),
   ];
   const names = texts.filter(([, text]) => LEFTOVER.test(text ?? '')).map(([name]) => `「${name}」`);
-  return names.length > 0 ? [`${names.join('')}里还有〈〉占位 → 换成具体内容`] : [];
+  return names.length > 0 ? [`${names.join('')}里还有 [填：…] 占位 → 换成具体内容`] : [];
 }
 
 /** 每张没填全的卡片一条，列出缺的字段，模型可以直接照着 update。 */

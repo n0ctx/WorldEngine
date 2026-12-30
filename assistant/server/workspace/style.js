@@ -7,7 +7,7 @@ import { getCustomCssSnippetById, listCustomCssSnippets } from '../../../backend
 import { getRegexRuleById, listRegexRules } from '../../../backend/db/queries/regex-rules.js';
 
 import { normalizeProposal } from '../normalize-proposal.js';
-import { compact, fail, parseFields, requireObjectKeys, requireText } from './common.js';
+import { claimName, compact, fail, parseFields, requireObjectKeys, requireText } from './common.js';
 import { bool, oneOf, text } from './coerce.js';
 import { assertSnippetTokens } from './tokens.js';
 import { applyStep } from './step.js';
@@ -60,10 +60,11 @@ function prepareCss(data) {
   return input;
 }
 
-export function planCreateCss(data) {
+export function planCreateCss(data, ctx) {
   const changes = prepareCss(data);
   requireText(changes.name, 'name');
   requireText(changes.content, 'content');
+  claimName(ctx, 'css', changes.name, listCustomCssSnippets().map((s) => [s.name, s.id]));
   const proposal = normalizeProposal({ type: 'css-snippet', operation: 'create', changes });
   return applyStep(proposal, (snippet) => `已创建 css:${snippet.id}（${snippet.name}）`);
 }
@@ -134,9 +135,11 @@ function prepareRegex(data, worldId, current = null) {
   return changes;
 }
 
-export function planCreateRegex(data, worldId) {
+export function planCreateRegex(data, worldId, ctx) {
   const changes = prepareRegex(data, worldId);
   requireText(changes.name, 'name');
+  const rules = listRegexRules().filter((r) => (r.world_id ?? null) === (changes.world_id ?? null));
+  claimName(ctx, 'regex', changes.name, rules.map((r) => [r.name, r.id]));
   const proposal = normalizeProposal({ type: 'regex-rule', operation: 'create', changes });
   return applyStep(proposal, (rule) => `已创建 regex:${rule.id}（${rule.name}）`);
 }

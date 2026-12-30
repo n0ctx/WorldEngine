@@ -1,7 +1,7 @@
 // 工具参数写成 JSON 文本时的解析。为一处小错重写整段正文代价太大，两种错可以放心修：
 // 中文写成 \uXXXX 时写坏了一个字（略去这个字），完整的 JSON 后面多写了收尾括号（去掉多余的）。
 
-const BROKEN_ESCAPE = /(\\\\)|\\u(?![0-9a-fA-F]{4})[0-9a-zA-Z]{0,4}/g;
+const BROKEN_ESCAPE = /(\\\\)|\\u(?![0-9a-fA-F]{4})[0-9a-fA-F]{0,3}/g;
 
 function parseDroppingTail(text) {
   try {

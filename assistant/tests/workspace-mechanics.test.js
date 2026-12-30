@@ -29,8 +29,8 @@ test('条件：枚举和布尔的 = 换成文字比较，数值的 等于 换成
     field('persona', '中毒', { type: 'boolean', default: false, min: undefined, max: undefined }));
   const cond = async (...args) => JSON.parse(ws.read(refOf(await ws.create('entry', when(args.join(), ...args).data), 'entry'))).conditions[0];
   assert.deepEqual(await cond('世界.宵禁', '=', '宵禁'), { field: '世界.宵禁', op: '等于', value: '宵禁' });
-  assert.equal((await cond('世界.宵禁', '!=', '无')).op, '不包含');
-  assert.equal((await cond('世界.宵禁', '!=', '宵禁')).op, '!=', '「不包含 宵禁」会误伤「半宵禁」');
+  assert.equal((await cond('世界.宵禁', '!=', '无')).op, '!=');
+  assert.equal((await cond('世界.宵禁', '包含', '宵')).op, '包含', '只写选项里的几个字也可能成立');
   assert.deepEqual(await cond('玩家.中毒', '=', true), { field: '玩家.中毒', op: '等于', value: 'true' });
   assert.equal((await cond('玩家.生命', '等于', 0)).op, '=');
   assert.equal((await cond('玖家.生命', '<', 20)).field, '玩家.生命');
@@ -59,7 +59,7 @@ test('机制检查：指出不会变的、没人用的状态和掷完没变化�
   const personality = { 核心性格: ['冷'], 行为习惯: ['慢'], 价值观: ['义'], 说话方式: ['短'] };
   const cards = [
     { kind: 'persona', data: { name: '旅人', system_prompt: '人设', profile: identity } },
-    { kind: 'character', data: { name: '沈渡', system_prompt: '人设', first_message: '〈开场〉', profile: { ...identity, ...personality, 眼睛: '' } } },
+    { kind: 'character', data: { name: '沈渡', system_prompt: '人设', first_message: '[填：开场]', profile: { ...identity, ...personality, 眼睛: '' } } },
   ];
   const { ws, receipt } = await setup('loop',
     field('persona', '生命', { update_instruction: '' }), field('character', '信任'),
@@ -68,13 +68,13 @@ test('机制检查：指出不会变的、没人用的状态和掷完没变化�
     { kind: 'dice', data: { name: '潜行', trigger: 'manual', faces: 20, bands: { '1-10': '被人看见。' } } },
     { kind: 'dice', data: { name: '意外', trigger: 'auto', faces: 20, bands: { 1: '下雨。' } } });
   assert.match(receipt, /还没有：玩家卡、角色卡/);
-  assert.match(receipt, /「玩家.生命」被骰子或条件用到，却没有 update_instruction/);
+  assert.match(receipt, /「玩家.生命」要被骰子改动或触发条目，却没有 update_instruction/);
   assert.match(receipt, /骰子「潜行」掷完不改变任何状态/);
   assert.match(receipt, /「角色.信任」没有任何条目或骰子用到/);
   assert.match(receipt, /骰子改变的状态没有一个会触发 state 条目/);
 
   const added = await ws.createMany([...cards, when('交心', '角色.信任', '>=', 60)]);
-  assert.match(added, /「沈渡」里还有〈〉占位/);
+  assert.match(added, /「沈渡」里还有 \[填：…\] 占位/);
   assert.match(added, /character:[\w-]+（沈渡）没填 post_prompt、profile.眼睛 → update 补上/);
   assert.doesNotMatch(added, /persona:[\w-]+（旅人）没填/);
   await ws.update(refOf(added, 'character'), { post_prompt: '不超过三段。', first_message: '雨夜。', profile: { 眼睛: '灰' } });
@@ -92,6 +92,21 @@ test('机制检查：按初始值掷不到的档、失败档过大时提醒', as
   assert.match(receipt, /「探查」的 1-9 占 75%/);
 });
 
+test('更新条目时，没改到的旧条件即使已不可能成立也不拦住别的修改', async () => {
+  const { ws } = await setup('kept', field('persona', '生命'), field('persona', '钱'));
+  const ref = refOf(await ws.create('entry', when('旧', '玩家.生命', '>', 80).data), 'entry');
+  await ws.update('field:persona.生命', { max: 50 });
+  await ws.update(ref, { conditions: { add: [{ field: '玩家.钱', op: '>', value: 1 }] } });
+  assert.equal(JSON.parse(ws.read(ref)).conditions.length, 2);
+  await assert.rejects(() => ws.update(ref, { conditions: { add: [{ field: '玩家.生命', op: '>', value: 60 }] } }), /永远不成立/);
+});
+
+test('固定不变的能力可以只决定面数，不会被要求补更新规则', async () => {
+  const { receipt } = await setup('fixed', field('persona', '战力2.0', { update_instruction: '' }), field('persona', '生命'),
+    { kind: 'dice', data: { name: '搏斗', trigger: 'manual', faces: '战力2.0', bands: { '1-20': '生命减少 5。', '21+': '生命增加 5。' } } });
+  assert.doesNotMatch(receipt, /update_instruction/);
+});
+
 test('机制检查只管本轮新建的世界，不评判用户原有的世界', async () => {
   const { ws } = await setup('old');
   const later = createWorkspace({ worldId: ws.session.worldId });
@@ -100,10 +115,10 @@ test('机制检查只管本轮新建的世界，不评判用户原有的世界',
 
 test('参数写成 JSON 文本且有写坏的转义时照常写入并说明；别的 JSON 错误指出原因', async () => {
   const ws = createWorkspace({});
-  const text = JSON.stringify([world('坏转义'), entry('港口', { content: '雾X港' })]).replace('X', '\\u9the');
+  const text = JSON.stringify([world('坏转义'), entry('港口', { content: '雾X减半港' })]).replace('X', '\\u9HP');
   const receipt = await createTool(ws).execute({ items: text });
   assert.match(receipt, /有 1 个字的转义写坏了，已略去/);
-  assert.equal(JSON.parse(ws.read('entries', { full: true }))[0].content, '雾港');
+  assert.equal(JSON.parse(ws.read('entries', { full: true }))[0].content, '雾HP减半港');
   const tail = await createTool(ws).execute({ items: `${JSON.stringify([entry('码头')])}}]` });
   assert.match(tail, /^已创建 entry:[\w-]+（码头/);
   const failed = await createTool(ws).execute({ items: '[{"kind":"entry"' });

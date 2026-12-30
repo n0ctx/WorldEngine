@@ -26,8 +26,8 @@ export async function buildSystemPrompt(session) {
   return [prompt.trim(), '# 参考文档（动手前先 read 对应的那份）', listDocs().join('\n'), describeLocation(session)].join('\n\n');
 }
 
-// 之前轮次里新建的世界仍然存在时，继续作为当前世界；否则用面板所在的世界。
-export function resolveWorkingWorldId(task) {
+// 这次对话里最近新建、仍然存在的世界
+export function resolveBuiltWorldId(task) {
   const messages = Array.isArray(task.messages) ? task.messages : [];
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const m = messages[i];
@@ -36,5 +36,10 @@ export function resolveWorkingWorldId(task) {
     const worldId = /world:([\w-]+)/.exec(m.result ?? m.error ?? '')?.[1];
     if (worldId && getWorldById(worldId)) return worldId;
   }
-  return task.context?.worldId ?? null;
+  return null;
+}
+
+// 新建过世界时继续以它为当前世界；否则用面板所在的世界。
+export function resolveWorkingWorldId(task) {
+  return resolveBuiltWorldId(task) ?? task.context?.worldId ?? null;
 }

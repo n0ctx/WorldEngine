@@ -55,18 +55,18 @@ function missingParts({ entries, dice, personas, characters }) {
 
 const mentions = (text, field) => text.includes(field.label);
 
-// 被骰子后果写到、决定骰子面数、被条件盯着：这些状态必须会变
+// 被骰子后果改到、被条件盯着的状态必须会变；只决定面数的可以是固定能力
 function brokenLinks({ entries, fields, dice, watched }) {
   const rolled = new Set(fields.filter((f) => dice.some((d) => mentions(d.text, f))).map((f) => f.name));
   const drivers = new Set([...watched, ...rolled, ...dice.map((d) => d.faces)]);
   const narrated = (f) => entries.some((e) => mentions(e.content ?? '', f)) || fields.some((other) => other !== f && mentions(other.rule, f));
   const named = (rows) => quote(rows.map((row) => row.name));
-  const frozen = fields.filter((f) => !f.moves && drivers.has(f.name));
+  const frozen = fields.filter((f) => !f.moves && (rolled.has(f.name) || watched.has(f.name)));
   const idle = fields.filter((f) => !drivers.has(f.name) && !narrated(f));
   const hollow = dice.filter((d) => d.manual && !fields.some((f) => mentions(d.text, f)));
   const open = dice.length > 0 && watched.size > 0 && ![...rolled].some((name) => watched.has(name));
   return [
-    frozen.length > 0 && `${named(frozen)}被骰子或条件用到，却没有 update_instruction，数值不会变 → update 补上`,
+    frozen.length > 0 && `${named(frozen)}要被骰子改动或触发条目，却没有 update_instruction，数值不会变 → update 补上`,
     hollow.length > 0 && `骰子${named(hollow)}掷完不改变任何状态 → 在 bands 里写明哪个状态增减多少，状态名照抄字段标签`,
     idle.length > 0 && `${named(idle)}没有任何条目或骰子用到 → 给它加一条 state 条目，或写进骰子后果`,
     ...dice.flatMap((d) => d.warnings),
@@ -87,9 +87,9 @@ function mechanicsNote(worldId) {
   ].join('\n');
 }
 
-/** 执行写入；本轮新建的世界在回执后附上机制检查，用户原有的世界不去评判。 */
+/** 执行写入；这次运行里新建的世界在回执后附上机制检查，用户原有的世界不去评判。 */
 export async function withMechanics(session, write) {
-  const note = () => (session.builtWorldId && session.builtWorldId === session.worldId && getWorldById(session.worldId)
+  const note = () => (session.reviewWorldId && session.reviewWorldId === session.worldId && getWorldById(session.worldId)
     ? mechanicsNote(session.worldId) : '');
   try {
     return `${await write()}${note()}`;

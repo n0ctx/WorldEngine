@@ -66,36 +66,36 @@
 
 ## 示例
 
-示例只演示结构和怎么连成环，〈〉里换成本世界自己的内容，状态名也按题材另取。
+示例只演示结构和怎么连成环，[填：…] 都要换成本世界自己的内容，状态名也按题材另取。
 
 ```
 create({ "items": [
-  { "kind": "world", "data": { "name": "〈世界名〉", "description": "〈一句话〉", "profile": { "时间": "1203-09-14T18:00", "地点": "〈开场地点〉" } } },
+  { "kind": "world", "data": { "name": "[填：世界名]", "description": "[填：一句话]", "profile": { "时间": "1203-09-14T18:00", "地点": "[填：开场地点]" } } },
   { "kind": "field", "data": { "target": "persona", "label": "体力", "type": "number", "min": 0, "max": 100, "default": 70,
     "update_instruction": "受伤、熬夜、强行赶路时减少 5-20；进食或睡足一夜恢复 20；没提到时保持不变。" } },
   { "kind": "field", "data": { "target": "persona", "label": "手艺", "type": "number", "min": 4, "max": 30, "default": 12,
-    "update_instruction": "独力完成一次有难度的〈手艺活〉或得到高人指点时 +1；没提到时保持不变。" } },
+    "update_instruction": "独力完成一次有难度的[填：手艺活]或得到高人指点时 +1；没提到时保持不变。" } },
   { "kind": "field", "data": { "target": "world", "label": "追查", "type": "number", "min": 0, "max": 100, "default": 20,
     "update_instruction": "{{user}} 公开行动或留下痕迹时 +5 到 +15；躲藏一天、买通知情人时 -10；没提到时保持不变。" } },
   { "kind": "field", "data": { "target": "character", "label": "信任", "type": "number", "min": -100, "max": 100, "default": 0, "nearby": false,
     "update_instruction": "{{user}} 兑现承诺或替 {{char}} 担风险时 +5 到 +15；说谎被识破时 -20；没提到时保持不变。" } },
-  { "kind": "dice", "data": { "name": "〈一类行动〉", "trigger": "manual", "faces": "玩家.手艺", "bands": {
-    "1-4": "〈谁赶来了、弄坏了什么〉，{{user}} 的体力减少 15，追查增加 10。",
-    "5-9": "事情办成了，但〈留下的麻烦〉，追查增加 5。",
-    "10+": "干净利落，{{user}} 额外得到〈好处〉，追查减少 5。" } } },
-  { "kind": "dice", "data": { "name": "〈意外〉", "trigger": "auto", "faces": 20, "bands": {
-    "1": "〈对手先走了一步〉，追查增加 10。", "20": "〈一个限时的机会〉，抓住它要花体力 10。" } } },
+  { "kind": "dice", "data": { "name": "[填：一类行动]", "trigger": "manual", "faces": "玩家.手艺", "bands": {
+    "1-4": "[填：谁赶来了、弄坏了什么]，{{user}} 的体力减少 15，追查增加 10。",
+    "5-9": "事情办成了，但[填：留下的麻烦]，追查增加 5。",
+    "10+": "干净利落，{{user}} 额外得到[填：好处]，追查减少 5。" } } },
+  { "kind": "dice", "data": { "name": "[填：意外]", "trigger": "auto", "faces": 20, "bands": {
+    "1": "[填：对手先走了一步]，追查增加 10。", "20": "[填：一个限时的机会]，抓住它要花体力 10。" } } },
   { "kind": "entry", "data": { "title": "体力不支", "conditions": [{ "field": "玩家.体力", "op": "<", "value": 30 }],
-    "content": "{{user}} 〈身体的具体反应〉，再硬撑就会倒下。可以〈歇脚，但要付什么〉，也可以〈求助，但要欠什么〉。" } },
+    "content": "{{user}} [填：身体的具体反应]，再硬撑就会倒下。可以[填：歇脚，但要付什么]，也可以[填：求助，但要欠什么]。" } },
   { "kind": "entry", "data": { "title": "追查收紧", "conditions": [{ "field": "世界.追查", "op": ">=", "value": 50 }],
-    "content": "〈对手〉开始〈具体行动〉，〈原本能用的路〉走不通了。" } },
+    "content": "[填：对手]开始[填：具体行动]，[填：原本能用的路]走不通了。" } },
   { "kind": "entry", "data": { "title": "追到门前", "conditions": [{ "field": "世界.追查", "op": ">=", "value": 80 }],
-    "content": "〈对手〉直接找上门。{{user}} 只能〈逃、谈判或硬拼〉，每条路各有代价。" } },
+    "content": "[填：对手]直接找上门。{{user}} 只能[填：逃、谈判或硬拼]，每条路各有代价。" } },
   { "kind": "entry", "data": { "title": "交心", "conditions": [{ "field": "角色.信任", "op": ">=", "value": 50 }],
-    "content": "{{char}} 不再试探，找机会说出自己人设里藏着的那件事，并愿意〈具体帮什么忙〉。" } },
+    "content": "{{char}} 不再试探，找机会说出自己人设里藏着的那件事，并愿意[填：具体帮什么忙]。" } },
   { "kind": "entry", "data": { "title": "翻脸", "conditions": [{ "field": "角色.信任", "op": "<=", "value": -30 }],
-    "content": "{{char}} 〈抬价、告密或拒绝见面〉。{{user}} 要挽回，得〈具体付出什么〉。" } }
+    "content": "{{char}} [填：抬价、告密或拒绝见面]。{{user}} 要挽回，得[填：具体付出什么]。" } }
 ] })
-update({ "ref": "entry:<id>", "data": { "keywords": { "add": ["〈新词〉"], "remove": ["〈旧词〉"] } } })
+update({ "ref": "entry:<id>", "data": { "keywords": { "add": ["[填：新词]"], "remove": ["[填：旧词]"] } } })
 update({ "ref": "dice:<id>", "data": { "bands": { "1-4": null, "5-9": null, "1-2": "…", "3-9": "…" } } })
 ```

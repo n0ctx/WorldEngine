@@ -58,7 +58,7 @@ function worldProfileView(profileDefaultsJson) {
 
 // 模型常写 "2187-10-14 21:00"、"2187年10月4日"、"412-3-5"：换成存储格式，认不出的原样交给业务层报错。
 function worldTime(raw) {
-  const m = /^\D{0,8}?(\d+)\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?:[T\s]*(\d{1,2})[:：时](\d{2})?.*)?$/.exec(String(raw ?? '').trim());
+  const m = /^(?:公元|西元)?\s*(\d+)\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?:[T\s]*(\d{1,2})(?:[:：]|时)(\d{1,2})?(?::\d{2}|分)?)?$/.exec(String(raw ?? '').trim());
   if (!m) return raw;
   const two = (n) => String(n).padStart(2, '0');
   return `${m[1]}-${two(m[2])}-${two(m[3])}${m[4] ? `T${two(m[4])}:${two(m[5] ?? 0)}` : ''}`;
@@ -85,6 +85,7 @@ export function planCreateWorld(session, data) {
     updateWorldProfileDefaults(world.id, profileDefaults);
     session.worldId = world.id;
     session.builtWorldId = world.id;
+    session.reviewWorldId = world.id;
     return `已创建 world:${world.id}（${world.name}），之后的操作默认作用于这个世界。新世界已自带默认状态字段，read("world") 可查看`;
   };
 }

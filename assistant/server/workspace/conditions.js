@@ -34,7 +34,8 @@ export const CONDITION_PATCH = {
 
 const TARGET_OF_SCOPE = { 世界: 'world', 玩家: 'persona', 角色: 'character' };
 const EQUAL = ['=', '等于', 'eq'];
-const NOT_EQUAL = ['!=', '不包含', 'ne', 'not_contains'];
+const NOT_EQUAL = ['!=', 'ne'];
+const CONTAINS = ['包含', '不包含', 'contains', 'not_contains'];
 const OVER_MAX = { '>': (v, max) => v >= max, gt: (v, max) => v >= max, '>=': (v, max) => v > max, gte: (v, max) => v > max };
 const UNDER_MIN = { '<': (v, min) => v <= min, lt: (v, min) => v <= min, '<=': (v, min) => v < min, lte: (v, min) => v < min };
 
@@ -59,24 +60,24 @@ function checkNumber(cond, row, where) {
   return EQUAL.includes(cond.op) ? { ...cond, op: '=' } : cond;
 }
 
-// 枚举、布尔、文本用文字比较；引擎里的 = 和 != 只比较数值。
+// 枚举、布尔、文本按文字比较。「包含」只要有选项含这几个字就可能成立。
 function checkWords(cond, row, where) {
   const value = String(cond.value).trim();
-  const options = row.type === 'boolean' ? ['true', 'false'] : row.enum_options;
-  if ((row.type === 'enum' || row.type === 'boolean') && options?.length && !options.includes(value)) {
-    fail(`${where} 没有取值 ${JSON.stringify(cond.value)}，可选：${options.join('、')}`);
-  }
+  const options = row.type === 'boolean' ? ['true', 'false'] : (row.type === 'enum' && row.enum_options) || [];
+  const possible = CONTAINS.includes(cond.op) ? options.some((o) => o.includes(value)) : options.includes(value);
+  if (options.length > 0 && !possible) fail(`${where} 没有取值 ${JSON.stringify(cond.value)}，可选：${options.join('、')}`);
   if (EQUAL.includes(cond.op)) return { ...cond, value, op: row.type === 'list' ? '包含' : '等于' };
-  // 另一个选项里也含有这几个字时，「不包含」会把它一起排除
-  if (NOT_EQUAL.includes(cond.op)) return { ...cond, value, op: options?.some((o) => o !== value && o.includes(value)) ? '!=' : '不包含' };
+  if (NOT_EQUAL.includes(cond.op)) return { ...cond, value, op: row.type === 'list' ? '不包含' : '!=' };
   return cond;
 }
 
-/** 返回归一后的条件；字段不存在、取值不可能成立时报错。 */
-export function resolveConditions(worldId, conditions, ctx) {
+/** 返回归一后的条件；字段不存在、取值不可能成立时报错。kept 是条目原有的条件，这次没改到的照旧保留，不拿来拦住别的修改。 */
+export function resolveConditions(worldId, conditions, ctx, kept = []) {
   if (!conditions?.length) return conditions;
   const context = buildWorldConditionContext(worldId, pendingFieldOps(worldId, ctx));
+  const untouched = new Set(kept.map(conditionKey));
   return conditions.map((given) => {
+    if (untouched.has(conditionKey(given))) return given;
     const cond = { ...given, op: String(given.op).trim() };
     const { field, targetField } = locate(cond.field, context);
     if (!field) {

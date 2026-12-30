@@ -51,8 +51,9 @@ function parsed(value) {
   return result.value;
 }
 
-const repairNote = (...values) => {
-  const note = values.map((value) => parseJsonArg(value).note).find(Boolean);
+// 参数里有字被略去时，附在写入回执后
+const repairNote = (args) => {
+  const note = [args.items, args.data, args.values, args.edits].map((value) => parseJsonArg(value).note).find(Boolean);
   return note ? `\n（${note}；若影响文意，用 edit 改正）` : '';
 };
 
@@ -81,7 +82,8 @@ function defineTool(name, description, properties, required, run, describe) {
     recordResult: WRITE_TOOLS.has(name),
     execute: async (args = {}) => {
       try {
-        return await run(args ?? {});
+        const result = await run(args ?? {});
+        return WRITE_TOOLS.has(name) ? `${result}${repairNote(args ?? {})}` : result;
       } catch (err) {
         return toFailure(err);
       }
@@ -129,12 +131,10 @@ export function buildTools(workspace) {
         world: { type: 'string', description: '建在哪个世界，省略则为当前世界' },
       },
       [],
-      async (args) => {
+      (args) => {
         const items = parsed(args.items);
-        const receipt = items !== undefined
-          ? await workspace.createMany(items, args.world)
-          : await workspace.create(args.kind, dataOf(args, ['kind', 'world', 'items']), args.world);
-        return `${receipt}${repairNote(args.items, args.data)}`;
+        if (items !== undefined) return workspace.createMany(items, args.world);
+        return workspace.create(args.kind, dataOf(args, ['kind', 'world', 'items']), args.world);
       },
       ({ kind, data, items }) => (items !== undefined
         ? describeBatch(parsed(items).map((item) => item.kind))

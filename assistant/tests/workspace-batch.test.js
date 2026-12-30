@@ -74,22 +74,26 @@ test('create items：世界和它的内容可以同批新建；重发时沿用�
     { kind: 'field', data: { target: 'persona', label: '体力', type: 'number', min: 0, max: 100 } },
   ];
   const receipt = await ws.createMany(items);
-  assert.match(receipt, /^已创建 world:[\w-]+（同批世界）/);
+  assert.match(receipt, /^已创建 4 项：entry:.*world:[\w-]+（同批世界）/);
   assert.match(receipt, /未保存：核心性格（玩家卡只存身份和外貌/);
   assert.equal(JSON.parse(ws.read('world')).profile.时间, '2187-10-04T21:00');
   assert.equal(JSON.parse(ws.read('persona')).state.体力, 40);
   assert.equal(JSON.parse(ws.read('entries', { full: true }))[0].token, 0, 'token: 0 原样保存');
 
   const before = [count('world_prompt_entries', ws.session.worldId), count('personas', ws.session.worldId)];
-  await assert.rejects(() => ws.createMany(items), /已有同名的 entry:.*沿用刚建好的 world:/s);
+  await assert.rejects(() => ws.createMany(items), /部分完成（已写入 1 项，未写入 3 项）.*沿用并按这次的内容更新.*已有同名的 persona:/);
   assert.deepEqual([count('world_prompt_entries', ws.session.worldId), count('personas', ws.session.worldId)], before);
+  const resumed = createWorkspace({ worldId: ws.session.worldId, builtWorldId: ws.session.worldId });
+  await resumed.createMany([{ kind: 'world', data: { name: ' 同批世界 ', description: '新简介', profile: { 时间: '2187-10-04' } } }]);
+  assert.equal(JSON.parse(resumed.read('world')).description, '新简介', '下一次运行里重发也沿用，并写入新内容');
   assert.equal(JSON.parse(ws.read('worlds')).filter((w) => w.includes('同批世界')).length, 1);
 });
 
 test('create items：世界写错时什么都不写；一次两个世界、项数超过上限被拒', async () => {
   const ws = await newWorld('batch-limits');
   const entry = { kind: 'entry', data: { title: 'a', content: 'b' } };
-  await assert.rejects(() => ws.createMany([{ kind: 'world', data: { name: '没有时间' } }, entry]), /开场时间/);
+  await assert.rejects(() => ws.createMany([{ kind: 'world', data: { name: '没有时间' } }, entry]), /^Error: 整批未写入（共 2 项，1 项有问题）：第 1 项 world「没有时间」/);
+  for (const 时间 of ['公元前300-01-01', '2187-10-04 3:00 PM']) await assert.rejects(() => ws.create('world', { name: '坏时间', profile: { 时间 } }), /时间格式无效/);
   assert.equal(count('world_prompt_entries', ws.session.worldId), 0, '世界没建成时内容不能落到原来的世界');
   const world = { kind: 'world', data: { name: 'w2', profile: { 时间: '1024-03-05' } } };
   await assert.rejects(() => ws.createMany([world, world]), /一次只能建一个世界/);
