@@ -11,7 +11,7 @@ import { validateStateValue } from '../../../backend/services/state-values.js';
 
 import { normalizeProposal } from '../normalize-proposal.js';
 import { applyProposal } from '../apply-proposal.js';
-import { applyProfileValues, assertProfileValues, ignoredProfileNote, profileView } from '../profile-defaults.js';
+import { applyProfileValues, assertProfileValues, profileView, unsavedProfileNote } from '../profile-defaults.js';
 import {
   applyListPatch, claimName, compact, fail, isListPatch, parseFields, parseStoredValue, requireObjectKeys, requireText,
 } from './common.js';
@@ -127,7 +127,7 @@ export function planCreateCharacter(worldId, data, ctx) {
   return async () => {
     const character = await applyProposal(proposal, worldId);
     applyProfileValues('character', character.id, worldId, 'character', profile);
-    return `已创建 character:${character.id}（${character.name}）`;
+    return `已创建 character:${character.id}（${character.name}）${unsavedProfileNote(worldId, 'character', profile)}`;
   };
 }
 
@@ -145,7 +145,7 @@ export function planUpdateCharacter(id, data, ctx) {
   return async () => {
     if (proposal) await applyProposal(proposal);
     applyProfileValues('character', id, worldId, 'character', profile, character.profile_defaults_json);
-    return `已更新 character:${id}`;
+    return `已更新 character:${id}${unsavedProfileNote(worldId, 'character', profile)}`;
   };
 }
 
@@ -169,7 +169,7 @@ export function planCreatePersona(worldId, data, ctx) {
     const fill = planUpdatePersona(existing[0], data, ctx);
     return async () => {
       await fill();
-      return `已创建 persona:${existing[0].id}（${changes.name}）${ACTIVATED}${ignoredProfileNote('player', profile)}`;
+      return `已创建 persona:${existing[0].id}（${changes.name}）${ACTIVATED}${unsavedProfileNote(worldId, 'player', profile)}`;
     };
   }
   assertProfileValues(worldId, 'player', profile);
@@ -180,7 +180,7 @@ export function planCreatePersona(worldId, data, ctx) {
   return async () => {
     const persona = await applyProposal(proposal);
     applyProfileValues('persona', persona.id, worldId, 'player', profile);
-    return `已创建 persona:${persona.id}（${persona.name}）${ACTIVATED}${ignoredProfileNote('player', profile)}`;
+    return `已创建 persona:${persona.id}（${persona.name}）${ACTIVATED}${unsavedProfileNote(worldId, 'player', profile)}`;
   };
 }
 
@@ -197,7 +197,7 @@ export function planUpdatePersona(persona, data, ctx) {
   return async () => {
     if (proposal) await applyProposal(proposal);
     applyProfileValues('persona', persona.id, worldId, 'player', profile, persona.profile_defaults_json);
-    return `已更新 persona:${persona.id}${ignoredProfileNote('player', profile)}`;
+    return `已更新 persona:${persona.id}${unsavedProfileNote(worldId, 'player', profile)}`;
   };
 }
 

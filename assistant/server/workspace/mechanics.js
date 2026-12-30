@@ -10,6 +10,7 @@ import { getWorldById } from '../../../backend/services/worlds.js';
 import { listDice } from '../../../backend/services/dice.js';
 
 import { cardGaps, leftoverPlaceholders } from './card-gaps.js';
+import { oddsWarnings } from './dice.js';
 import { listFieldRows } from './fields.js';
 
 const SCOPES = { world: '世界', persona: '玩家', character: '角色' };
@@ -22,6 +23,7 @@ function loadParts(worldId) {
     .map((row) => ({ name: `${scope}.${row.label}`, label: row.label, moves: row.update_mode === 'llm_auto', rule: row.update_instruction ?? '' })))
     .filter((field) => !BUILT_IN.has(field.name));
   const dice = listDice(worldId).map((die) => ({
+    warnings: oddsWarnings(die),
     name: die.name,
     manual: die.trigger_mode === 'manual',
     faces: die.face_source === 'persona_state' ? `玩家.${die.field_label}` : null,
@@ -67,6 +69,7 @@ function brokenLinks({ entries, fields, dice, watched }) {
     frozen.length > 0 && `${named(frozen)}被骰子或条件用到，却没有 update_instruction，数值不会变 → update 补上`,
     hollow.length > 0 && `骰子${named(hollow)}掷完不改变任何状态 → 在 bands 里写明哪个状态增减多少，状态名照抄字段标签`,
     idle.length > 0 && `${named(idle)}没有任何条目或骰子用到 → 给它加一条 state 条目，或写进骰子后果`,
+    ...dice.flatMap((d) => d.warnings),
     open && '骰子改变的状态没有一个会触发 state 条目 → 让条目条件引用骰子会改的状态',
   ].filter(Boolean);
 }

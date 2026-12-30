@@ -85,6 +85,13 @@ test('机制检查：指出不会变的、没人用的状态和掷完没变化�
   assert.match(fixed, /机制检查：通过$/);
 });
 
+test('机制检查：按初始值掷不到的档、失败档过大时提醒', async () => {
+  const { receipt } = await setup('odds', field('persona', '悟性', { default: 12 }),
+    { kind: 'dice', data: { name: '探查', trigger: 'manual', faces: '玩家.悟性', bands: { '1-9': '悟性减少 1。', '10-19': '平手。', '20+': '悟性增加 1。' } } });
+  assert.match(receipt, /「探查」按初始值只有 12 面，掷不到 20\+/);
+  assert.match(receipt, /「探查」的 1-9 占 75%/);
+});
+
 test('机制检查只管本轮新建的世界，不评判用户原有的世界', async () => {
   const { ws } = await setup('old');
   const later = createWorkspace({ worldId: ws.session.worldId });
@@ -97,6 +104,8 @@ test('参数写成 JSON 文本且有写坏的转义时照常写入并说明；�
   const receipt = await createTool(ws).execute({ items: text });
   assert.match(receipt, /有 1 个字的转义写坏了，已略去/);
   assert.equal(JSON.parse(ws.read('entries', { full: true }))[0].content, '雾港');
+  const tail = await createTool(ws).execute({ items: `${JSON.stringify([entry('码头')])}}]` });
+  assert.match(tail, /^已创建 entry:[\w-]+（码头/);
   const failed = await createTool(ws).execute({ items: '[{"kind":"entry"' });
   assert.match(failed.error, /不是合法 JSON/);
 });

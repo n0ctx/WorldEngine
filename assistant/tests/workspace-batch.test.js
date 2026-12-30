@@ -75,7 +75,7 @@ test('create items：世界和它的内容可以同批新建；重发时沿用�
   ];
   const receipt = await ws.createMany(items);
   assert.match(receipt, /^已创建 world:[\w-]+（同批世界）/);
-  assert.match(receipt, /玩家卡没有人格档案，未保存 核心性格/);
+  assert.match(receipt, /未保存：核心性格（玩家卡只存身份和外貌/);
   assert.equal(JSON.parse(ws.read('world')).profile.时间, '2187-10-04T21:00');
   assert.equal(JSON.parse(ws.read('persona')).state.体力, 40);
   assert.equal(JSON.parse(ws.read('entries', { full: true }))[0].token, 0, 'token: 0 原样保存');

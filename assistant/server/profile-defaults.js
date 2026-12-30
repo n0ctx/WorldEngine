@@ -29,14 +29,18 @@ function findProfileField(fields, name) {
   return fields.find((field) => field.key === name) ?? fields.find((field) => field.label === name);
 }
 
-// 玩家的人格由用户扮演，没有对应档案；模型常照角色卡一起写上。
-const isRoleOnly = (entityType, name) => entityType === 'player'
-  && getProfileFieldDefinitions('character').some((f) => f.group === '人格' && (f.key === name || f.label === name));
+// 有档案能存时，存不了的键不必让整张卡退回，写进回执即可。已被用户状态字段停用的档案除外：那是该填进 state 的内容。
+function isUnsaved(fields, entityType, name) {
+  return !findProfileField(fields, name) && !findProfileField(getProfileFieldDefinitions(entityType), name);
+}
 
-/** 玩家卡里写了但不会保存的人格档案，供回执说明 */
-export function ignoredProfileNote(entityType, values) {
-  const names = Object.keys(values ?? {}).filter((name) => isRoleOnly(entityType, name));
-  return names.length > 0 ? `；玩家卡没有人格档案，未保存 ${names.join('、')}，这些写在 system_prompt 里` : '';
+/** 写了但没有保存的档案键，供回执说明 */
+export function unsavedProfileNote(worldId, entityType, values) {
+  const fields = getEditableProfileFields(worldId, entityType);
+  const names = Object.keys(values ?? {}).filter((name) => isUnsaved(fields, entityType, name));
+  if (names.length === 0) return '';
+  const where = entityType === 'player' ? '玩家卡只存身份和外貌，性格写在 system_prompt 里' : '需要的内容写在 system_prompt 里';
+  return `；没有这些档案字段，未保存：${names.join('、')}（${where}）`;
 }
 
 // currentJson 是卡片现有的档案（新建时不传）：列表字段写成 { add, remove } 时在它的基础上增删。
@@ -49,7 +53,7 @@ function resolveProfileWrites(worldId, entityType, values, currentJson) {
   const someSaved = Object.keys(values).some((name) => findProfileField(fields, name));
   for (const [name, given] of Object.entries(values)) {
     const field = findProfileField(fields, name);
-    if (!field && someSaved && isRoleOnly(entityType, name)) continue;
+    if (someSaved && isUnsaved(fields, entityType, name)) continue;
     if (!field) fail(`没有档案字段 "${name}"。可用字段：${available}`);
     const raw = field.kind === 'list' && isListPatch(given) ? applyListPatch(current[field.key], given, field.label) : given;
     if (raw != null) {

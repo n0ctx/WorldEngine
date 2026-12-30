@@ -71,6 +71,19 @@ function oddsView(bands, faces) {
   return odds;
 }
 
+/** 按初始值掷不到的档，以及占了一大半的第一档；供机制检查提醒 */
+export function oddsWarnings(die) {
+  const faces = initialFaces(die);
+  if (!faces || die.trigger_mode !== 'manual') return [];
+  const odds = oddsView(die.bands, faces);
+  const unreachable = die.bands.map(pointsOf).filter((points) => odds[points] === '0%');
+  const first = pointsOf(die.bands[0]);
+  return [
+    unreachable.length > 0 && `骰子「${die.name}」按初始值只有 ${faces} 面，掷不到 ${unreachable.join('、')}`,
+    die.bands.length > 1 && parseFloat(odds[first]) > 60 && `骰子「${die.name}」的 ${first} 占 ${odds[first]}，若是失败档，玩家会不敢掷`,
+  ].filter(Boolean).map((text) => `${text} → 用 update 改 bands 的分界（旧档写 null），或提高玩家卡的初始值`);
+}
+
 export function viewDie(die) {
   const faces = initialFaces(die);
   return compact({
