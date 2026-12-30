@@ -235,13 +235,13 @@ test('GET /api/config/models 对 xiaomi 无 Key 时返回静态模型列表，�
   assert.ok(data.models.some((m) => m.id === 'mimo-v2.6-pro-ultraspeed'));
 });
 
-test('GET /api/config/models 对 xiaomi-coding 按填写的地区地址动态拉取模型列表', async () => {
+for (const region of ['sgp', 'ams']) test(`GET /api/config/models 对 xiaomi-coding-${region} 从对应地区动态拉取模型列表`, async () => {
   const originalFetch = globalThis.fetch;
   let sentAuth = null;
   globalThis.fetch = async (url, init) => {
     const target = String(url);
     if (target.startsWith('http://127.0.0.1:')) return originalFetch(url, init);
-    if (target === 'https://token-plan-sgp.xiaomimimo.com/v1/models') {
+    if (target === `https://token-plan-${region}.xiaomimimo.com/v1/models`) {
       sentAuth = init?.headers?.Authorization;
       return new Response(JSON.stringify({
         object: 'list',
@@ -256,12 +256,12 @@ test('GET /api/config/models 对 xiaomi-coding 按填写的地区地址动态拉
 
   ctx.sandbox.writeConfig({
     ...ctx.sandbox.readConfig(),
-    provider_keys: { 'xiaomi-coding': 'tp-test' },
+    provider_keys: { [`xiaomi-coding-${region}`]: 'tp-test' },
     llm: {
       ...ctx.sandbox.readConfig().llm,
-      provider: 'xiaomi-coding',
+      provider: `xiaomi-coding-${region}`,
       model: '',
-      base_url: 'https://token-plan-sgp.xiaomimimo.com/v1',
+      base_url: '',
     },
   });
 

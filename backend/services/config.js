@@ -5,6 +5,7 @@ import { createLogger, formatMeta } from '../utils/logger.js';
 import { normalizeSamplingValue, SAMPLING_PARAM_KEYS } from '../utils/constants.js';
 import { normalizeThinkingLevel } from '../../shared/thinking-levels.mjs';
 import { isSupportedProvider } from '../llm/providers/supported.js';
+import { migrateXiaomiRegion } from './xiaomi-region-migration.js';
 
 const log = createLogger('svc', 'green');
 
@@ -391,6 +392,7 @@ function migrateConfig(config) {
   for (const [section, defaults] of sections) {
     const changed = [
       mergeSectionKeys(section, config.provider_keys),
+      migrateXiaomiRegion(section, config.provider_keys, defaults.base_url),
       resetUnsupportedProvider(section, defaults),
       normalizeSectionThinkingLevel(section),
     ];

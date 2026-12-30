@@ -48,6 +48,12 @@ describe('LlmConfigPanel', () => {
     expect(options.map((option) => option.textContent)).toEqual(['自动（模型默认）', '开启', '低', '中', '高', '超高', '最高']);
   });
 
+  it.each(['xiaomi-coding', 'xiaomi-coding-sgp', 'xiaomi-coding-ams'])('%s 不要求填接口地址', (provider) => {
+    renderPanel({ llm: { provider, model: 'mimo-v2.6-pro' } });
+    expect(screen.getByText(/请选和订阅地区一致的服务商/)).toBeInTheDocument();
+    expect(screen.queryByText('接口地址')).not.toBeInTheDocument();
+  });
+
   it('不再渲染 Embedding 区块或其测试按钮', async () => {
     renderPanel();
 

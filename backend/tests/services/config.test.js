@@ -94,6 +94,32 @@ test('MiniMax 选 M4 时「关闭」思考存为低档，M3 与 DeepSeek-Flash �
   assert.equal(updateConfig({ llm: { model: 'MiniMax-M4' } }).llm.thinking_level, 'effort_low');
 });
 
+test('小米 Coding Plan 按已填的地区地址迁到对应服务商，Key 与模型一并带走', () => {
+  const at = (region) => ({ provider: 'xiaomi-coding', model: 'mimo-v2.6-pro', base_url: `https://token-plan-${region}.xiaomimimo.com/v1` });
+  sandbox.writeConfig({ provider_keys: { 'xiaomi-coding': 'tp-1' }, llm: at('sgp'), writing: { llm: at('ams') } });
+  const config = getConfig();
+  assert.deepEqual([config.llm.provider, config.llm.base_url, config.llm.model], ['xiaomi-coding-sgp', '', 'mimo-v2.6-pro']);
+  assert.equal(config.writing.llm.provider, 'xiaomi-coding-ams');
+  assert.deepEqual(sandbox.readConfig().provider_keys, { 'xiaomi-coding': 'tp-1', 'xiaomi-coding-sgp': 'tp-1', 'xiaomi-coding-ams': 'tp-1' });
+  const saved = sandbox.readConfig();
+  getConfig();
+  assert.deepEqual(sandbox.readConfig(), saved);
+
+  sandbox.writeConfig({ provider_keys: { 'xiaomi-coding': 'tp-1' }, llm: at('cn'), aux_llm: at('sgp') });
+  const mixed = getConfig();
+  assert.deepEqual([mixed.llm.provider, mixed.llm.base_url, mixed.aux_llm.provider], ['xiaomi-coding', '', 'xiaomi-coding-sgp']);
+  assert.deepEqual(sandbox.readConfig().provider_keys, { 'xiaomi-coding': 'tp-1', 'xiaomi-coding-sgp': 'tp-1' });
+
+  // 已单独保存过地区 Key 时，迁移不覆盖它，也不动国内 Key
+  sandbox.writeConfig({ provider_keys: { 'xiaomi-coding': 'tp-cn', 'xiaomi-coding-sgp': 'tp-sgp' }, llm: at('sgp') });
+  getConfig();
+  assert.deepEqual(sandbox.readConfig().provider_keys, { 'xiaomi-coding': 'tp-cn', 'xiaomi-coding-sgp': 'tp-sgp' });
+
+  const proxy = { provider: 'xiaomi-coding', model: 'm', base_url: 'https://proxy.example/v1' };
+  sandbox.writeConfig({ llm: proxy });
+  assert.equal(getConfig().llm.base_url, proxy.base_url);
+});
+
 test('对话和写作的行为配置分别保存', () => {
   fs.rmSync(sandbox.configPath, { force: true });
   updateConfig({

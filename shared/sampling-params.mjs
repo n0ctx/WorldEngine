@@ -53,6 +53,8 @@ const PROVIDER_SAMPLING_PARAMS = Object.freeze({
   siliconflow: ['top_p', 'top_k', 'min_p', 'frequency_penalty'],
   xiaomi: OPENAI_STYLE,
   'xiaomi-coding': OPENAI_STYLE,
+  'xiaomi-coding-sgp': OPENAI_STYLE,
+  'xiaomi-coding-ams': OPENAI_STYLE,
   gemini: ['top_p', 'top_k'],
   ollama: SAMPLING_PARAM_KEYS,
   llamacpp: SAMPLING_PARAM_KEYS,

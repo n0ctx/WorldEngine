@@ -67,6 +67,8 @@ export const PROVIDER_THINKING_LEVELS = Object.freeze({
   qwen: [...QWEN_LEVELS, ...efforts(['low', 'medium', 'xhigh'], 'Qwen3.8')],
   xiaomi: [off(), on()],
   'xiaomi-coding': [off(), on()],
+  'xiaomi-coding-sgp': [off(), on()],
+  'xiaomi-coding-ams': [off(), on()],
   glm: [off('GLM-5.2 及更早'), on(), ...efforts(['low', 'high', 'max'], 'GLM-5.2 及以上')],
   'glm-coding': [off('服务端按低档思考'), on(), ...efforts(['low', 'high', 'max'])],
   kimi: [off('K2.6'), ...efforts(['low', 'high', 'max'], 'K3')],

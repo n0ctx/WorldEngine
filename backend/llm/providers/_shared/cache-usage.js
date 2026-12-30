@@ -15,6 +15,8 @@ const OPENAI_PREFIX_PROVIDERS = new Set([
   'qwen',
   'xiaomi',
   'xiaomi-coding',
+  'xiaomi-coding-sgp',
+  'xiaomi-coding-ams',
 ]);
 
 function firstNumber(...values) {

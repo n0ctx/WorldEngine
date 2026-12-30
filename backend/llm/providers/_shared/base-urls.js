@@ -16,12 +16,15 @@ export const DEFAULT_BASE_URLS = {
   qwen:            'https://dashscope.aliyuncs.com/compatible-mode/v1',
   xiaomi:          'https://api.xiaomimimo.com/v1',
   'xiaomi-coding': 'https://token-plan-cn.xiaomimimo.com/v1',
+  'xiaomi-coding-sgp': 'https://token-plan-sgp.xiaomimimo.com/v1',
+  'xiaomi-coding-ams': 'https://token-plan-ams.xiaomimimo.com/v1',
   anthropic:       'https://api.anthropic.com',
   gemini:          'https://generativelanguage.googleapis.com',
 };
 
 export const OPENAI_COMPATIBLE = new Set([
-  'openai', 'openrouter', 'glm', 'glm-coding', 'kimi', 'minimax', 'deepseek', 'grok', 'siliconflow', 'qwen', 'xiaomi', 'xiaomi-coding',
+  'openai', 'openrouter', 'glm', 'glm-coding', 'kimi', 'minimax', 'deepseek', 'grok', 'siliconflow', 'qwen', 'xiaomi',
+  'xiaomi-coding', 'xiaomi-coding-sgp', 'xiaomi-coding-ams',
 ]);
 
 export function getBaseUrl(config) {
