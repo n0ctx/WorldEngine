@@ -80,7 +80,7 @@ export async function searchWeb(rawQueries, { signal, onSource } = {}) {
 
 // 网址里带口令、签名，或有一长串随机字符时，不交给别人代读。502 一类可能是代理软件替连不上的站点回的，也不算应答
 const SECRET_NAME = /[?&]([^=&]*(token|key|secret|sig|auth|pass|pwd|session|code|ticket|jwt|otp)[^=&]*|k)=/i;
-const OPAQUE_PART = /(?=\w*\d)(?=\w*[a-z])\w{20,}/i;
+const OPAQUE_PART = /(?=\w*\d)(?=\w*[a-z])\w{20,}|[0-9a-f]{8}-[0-9a-f]{4}-|\/(reset|verify|invite|share|token|auth|login)\//i;
 const GATEWAY_ERRORS = [502, 503, 504];
 const looksPrivate = (url) => {
   const text = URL.parse(url).search.replace(/%[0-9a-f]{2}/gi, (code) => String.fromCharCode(parseInt(code.slice(1), 16)));

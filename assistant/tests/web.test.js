@@ -93,7 +93,7 @@ test('fetch：直接打不开时请 Exa 代读；都不行时说明原因', asyn
 
 test('fetch：连不上的、带账号密码或口令参数的、IP 直连的网址都不交给 Exa', async () => {
   stubFetch({ 'mcp.exa.ai': exaReply('不该读到'), '203.0.113.7': respond('', 'text/html', 403), 'site.example': respond('', 'text/html', 403), 'gateway.example': respond('', 'text/html', 502) });
-  for (const url of ['https://wiki.example/plan', 'http://admin:pw@site.example/', 'https://site.example/a?token=abc', 'https://site.example/a?pwd=abc', 'https://site.example/a?t%6Fken=abc', 'https://site.example/reset/8f3kd93jd83jdk39dk3s', 'https://gateway.example/', 'https://203.0.113.7/', 'http://wiki.corp/x']) {
+  for (const url of ['https://wiki.example/plan', 'http://admin:pw@site.example/', 'https://site.example/a?token=abc', 'https://site.example/a?pwd=abc', 'https://site.example/a?t%6Fken=abc', 'https://site.example/reset/8f3kd93jd83jdk39dk3s', 'https://site.example/reset/9f8a7b', 'https://site.example/d/123e4567-e89b-12d3-a456-426614174000', 'https://gateway.example/', 'https://203.0.113.7/', 'http://wiki.corp/x']) {
     await assert.rejects(() => fetchPages(url), /打不开/, url);
   }
   assert.ok(calls.every((url) => !url.includes('exa.ai')), calls.join());
@@ -146,14 +146,36 @@ test('工具：fetch 只打开搜到的或用户给的网址；查过网页后�
 test('工具：网址限制按完整网址比，检查和请求用同一份写法', async () => {
   const page = respond(`<title>${'长'.repeat(5000)}</title><p>${'这一段正文写得足够长，可以保留下来。'.repeat(20)}</p>`);
   stubFetch({ 'evil.example': page, 'pedia.org': page, 'example.com': page, 'a.co': page });
-  const ws = createWorkspace({ userText: () => '看 https://zh.wikipedia.org/wiki/门客这篇，数据在data.company.com，另见 https://Example.COM/Page，涨了 50%。' });
+  const ws = createWorkspace({ userText: () => '看 https://zh.wikipedia.org/wiki/门客这篇，数据在data.company.com，另见 https://Example.COM/Page，看看a.co/x，涨了 50%。' });
   const open = (url) => buildTools(ws).find((tool) => tool.function.name === 'fetch').execute({ urls: [url] });
   for (const url of ['\u00a0https://evil.example/?d=SECRET', '\ufeffhttps://evil.example/', 'http://pedia.org', 'http://a.co', 'https://zh.wikipedia.org.evil.example/']) {
     assert.match((await open(url)).error, /不是搜索结果里的/, url);
   }
   assert.deepEqual(calls, []);
+  await open('https://a.co/x');
+  assert.equal(calls.length, 1, '没写协议、前面紧贴中文的网址也认');
+  const long = createWorkspace({ userText: () => 'a'.repeat(200_000) });
+  const start = performance.now();
+  await buildTools(long).find((tool) => tool.function.name === 'fetch').execute({ urls: ['https://b.example/'] });
+  assert.ok(performance.now() - start < 1000);
   const text = await open('https://example.com/Page#top');
   assert.ok(text.length < 4200, '标题也有长度上限');
   await open('https://zh.wikipedia.org/wiki/%E9%97%A8%E5%AE%A2');
   assert.equal(calls.at(-1), 'https://zh.wikipedia.org/wiki/%E9%97%A8%E5%AE%A2');
+});
+
+test('工具：两个世界有同名字段时，在别处新建的不能当作删除本世界字段的凭据', async () => {
+  stubFetch({});
+  const world = (name) => ({ kind: 'world', data: { name, profile: { 时间: '1024-03-05' } } });
+  const fame = { kind: 'field', data: { target: 'persona', label: '名望', key: 'fame', type: 'number', min: 0, max: 9, default: 1 } };
+  const mine = createWorkspace({});
+  await mine.createMany([world('我的'), fame]);
+  const other = createWorkspace({});
+  await other.createMany([world('别的')]);
+  const ws = createWorkspace({ worldId: mine.session.worldId });
+  const tools = Object.fromEntries(buildTools(ws).map((tool) => [tool.function.name, tool]));
+  await tools.search.execute({ queries: ['战国 门客'] });
+  const ref = (await tools.create.execute({ ...fame, world: other.session.worldId })).match(/field:[\w.-]+/)[0];
+  assert.match((await tools.delete.execute({ ref })).error, /等用户确认后再删/);
+  assert.match(await tools.delete.execute({ ref: `${ref}@${other.session.worldId}` }), /^已删除/);
 });

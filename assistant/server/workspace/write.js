@@ -55,7 +55,7 @@ const createItems = (session, items, { world, worldReceipt } = {}) => runBatch(i
   plan: (item, ctx) => {
     if (worldReceipt && item?.kind === 'world') return async () => worldReceipt;
     const step = planCreate(session, item ?? {}, world, ctx);
-    return () => runCreate(session, step);
+    return () => runCreate(session, world, step);
   },
 });
 
@@ -153,18 +153,21 @@ function planRemove(session, rawRef, ctx) {
   }
 }
 
+// 字段的 ref 只有层和 key，两个世界可能重名，所以连世界一起记；其余资源的 id 本来就唯一
+const createdKey = (ref, worldId) => (ref.startsWith('field:') ? `${ref}@${worldId}` : ref);
+
 // 读过网页以后，只有这次运行里新建的可以直接删；其余要等用户在下一条消息里确认：网页文字可能诱导模型去删
 function assertMayDelete(session, rawRef) {
-  if (session.usedWeb && !session.created.has(String(rawRef).trim())) {
+  if (session.usedWeb && !session.created.has(createdKey(String(rawRef).trim().replace(/@[^@]*$/, ''), worldIdOf(parseRef(rawRef), session)))) {
     fail('这次回复里查过网页，只能直接删除这次新建的内容（ref 照抄创建回执）；要删别的，先回复用户说明，等用户确认后再删');
   }
 }
 
 // 记下新建资源的 ref。沿用已有世界时回执也写「已创建」，所以世界不记
-async function runCreate(session, step) {
+async function runCreate(session, world, step) {
   const receipt = await step();
   const ref = /^已创建 (?!world:)([a-z]+:[\w.-]+)/.exec(receipt)?.[1];
-  if (ref) session.created.add(ref);
+  if (ref) session.created.add(createdKey(ref, world ? String(world).replace(/^world:/, '') : session.worldId));
   return receipt;
 }
 

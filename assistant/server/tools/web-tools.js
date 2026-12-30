@@ -14,10 +14,12 @@ function plainUrl(raw) {
 
 // 用户话里的完整网址，可以没写协议；中文紧跟在网址后面时，也认截到中文之前的那段
 function urlsIn(text) {
-  const tokens = text.match(/[^\s<>"'“”‘’（）【】《》，。；、！？]+\.[^\s<>"'“”‘’（）【】《》，。；、！？]+/g) ?? [];
+  const tokens = text.split(/[\s<>"'“”‘’（）【】《》，。；、！？]+/).filter((token) => token.includes('.'));
   return tokens.flatMap((token) => {
-    const url = token.slice(Math.max(0, token.search(/https?:\/\//i))).replace(/[.,;:!?]+$/, '');
-    return [url, url.replace(/\)+$/, ''), url.replace(/[\u3400-\u9fff].*$/, '')].map((form) => plainUrl(/^https?:/i.test(form) ? form : `https://${form}`));
+    // 网址前面紧贴的中文去掉；没写协议时从第一个西文字符算起
+    const start = token.search(/https?:\/\//i);
+    const url = token.slice(Math.max(0, start < 0 ? token.search(/[a-z0-9]/i) : start)).replace(/[.,;:!?]{1,9}$/, '');
+    return [url, url.replace(/\)$/, ''), url.replace(/[\u3400-\u9fff].*$/, '')].map((form) => plainUrl(/^https?:/i.test(form) ? form : `https://${form}`));
   });
 }
 

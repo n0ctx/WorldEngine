@@ -182,6 +182,7 @@ test('校对：把正文连同 ref 递回去一次，指出少见的字；换一
   assert.match(text, /\[dice:d1 bands\.1-5\]\n失手。/);
   assert.doesNotMatch(text, /多半写错了/, '名字里有的字不算错字');
   assert.match(finalReading({ 两难: '甲' }, { ...parts, personas: [] }), /多半写错了：「门规｜他攁着门。」/);
+  assert.match(finalReading({ 两难: '甲' }, { ...parts, fields: [{ name: '世界.名望', type: 'number', initial: ['5'] }] }), /没有条目理会：「世界.名望」/);
   assert.equal(finalReading(undefined, parts), '');
   const session = {};
   setDesign(session, { 招牌状态: '期限' }, true);
