@@ -91,6 +91,7 @@ function defineTool(name, description, properties, required, run, describe) {
   };
 }
 
+const DESIGN_ITEMS = ['两难', '争夺', '招牌机制', '人物网', '玩家牵连', '真相', '走向', '结局'];
 const label = (data) => data?.name ?? data?.title ?? data?.label ?? '';
 const ITEMS_SCHEMA = (itemProperties, required, description) => ({
   type: 'array', description, items: { type: 'object', properties: itemProperties, required },
@@ -121,6 +122,11 @@ export function buildTools(workspace) {
       `新建资源，返回新资源的 ref。建一个写 kind + data；一次建多个写 items（最多 ${MAX_BATCH_ITEMS} 项，合格的写入，不合格的退回，只需重发退回的）。`
         + `顺序不限：world 和字段先建，条目条件、骰子 faces、卡片 state 可以引用同批的字段，其余各项建在同批的 world 里。data 可用字段：\n${DATA_FIELDS_HELP}`,
       {
+        design: {
+          type: 'object',
+          description: '从零搭世界时先写的总案，写法见 doc:design；只用来定方向，不会保存',
+          properties: Object.fromEntries(DESIGN_ITEMS.map((item) => [item, { type: 'string' }])),
+        },
         kind: { type: 'string', enum: CREATE_KINDS },
         data: { type: 'object', description: '新资源的内容' },
         items: ITEMS_SCHEMA(
@@ -134,7 +140,7 @@ export function buildTools(workspace) {
       (args) => {
         const items = parsed(args.items);
         if (items !== undefined) return workspace.createMany(items, args.world);
-        return workspace.create(args.kind, dataOf(args, ['kind', 'world', 'items']), args.world);
+        return workspace.create(args.kind, dataOf(args, ['kind', 'world', 'items', 'design']), args.world);
       },
       ({ kind, data, items }) => (items !== undefined
         ? describeBatch(parsed(items).map((item) => item.kind))

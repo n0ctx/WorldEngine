@@ -108,6 +108,25 @@ test('固定不变的能力可以只决定面数，不会被要求补更新规�
   assert.doesNotMatch(receipt, /update_instruction/);
 });
 
+test('人物网：谁的人设都没提到别的角色、几个角色初始态度一样时提醒；写上旧账后不再提醒', async () => {
+  const card = (kind, name, text, state) => ({ kind, data: { name, system_prompt: text, ...(state && { state }) } });
+  const { ws, receipt } = await setup('cast', field('character', '信任', { default: 0 }),
+    card('persona', '季衡', '落魄游士。'), card('character', '范沛', '秦吏，记着季衡的账。', { 信任: 5 }), card('character', '司马乐竹', '曾被范沛追捕。', { 信任: 5 }));
+  assert.match(receipt, /「季衡」「范沛」的人设没提到任何别的角色/, '只提到玩家不算和别的角色有关系');
+  assert.match(receipt, /几个角色的「信任」初始值都一样/);
+  const fixed = await ws.updateMany([
+    { ref: refOf(receipt, 'persona'), data: { system_prompt: '瞒着范沛放走了乐竹。' } },
+    { ref: refOf(receipt, 'character'), data: { system_prompt: '秦吏，还在找乐竹。', state: { 信任: -20 } } },
+  ]);
+  assert.doesNotMatch(fixed, /没提到任何别的角色|初始值都一样/);
+});
+
+test('design 只是写在调用里的总案，不会当成资源内容', async () => {
+  const ws = createWorkspace({});
+  const { kind, data } = world('有总案');
+  assert.match(await createTool(ws).execute({ design: { 两难: '甲或乙' }, kind, ...data }), /^已创建 world:/);
+});
+
 test('机制检查只管本轮新建的世界，不评判用户原有的世界', async () => {
   const { ws } = await setup('old');
   const later = createWorkspace({ worldId: ws.session.worldId });

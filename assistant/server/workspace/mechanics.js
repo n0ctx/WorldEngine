@@ -4,18 +4,31 @@
 
 import { getAllWorldEntries } from '../../../backend/db/queries/prompt-entries.js';
 import { listConditionsByEntryIds } from '../../../backend/db/queries/entry-conditions.js';
+import { getCharacterStateValuesByCharacterIds } from '../../../backend/db/queries/character-state-values.js';
 import { getCharactersByWorldId } from '../../../backend/db/queries/characters.js';
 import { getPersonasByWorldId } from '../../../backend/db/queries/personas.js';
 import { getWorldById } from '../../../backend/services/worlds.js';
 import { listDice } from '../../../backend/services/dice.js';
 
-import { cardGaps, leftoverPlaceholders } from './card-gaps.js';
+import { cardGaps, castProblems, leftoverPlaceholders } from './card-gaps.js';
 import { oddsWarnings } from './dice.js';
 import { listFieldRows } from './fields.js';
 
 const SCOPES = { world: '世界', persona: '玩家', character: '角色' };
 const BUILT_IN = new Set(['世界.天气']);
 const quote = (names) => names.map((name) => `「${name}」`).join('');
+
+// 角色层的数值状态，各角色的初始值
+function loadAttitudes(worldId, characters) {
+  const values = getCharacterStateValuesByCharacterIds(characters.map((c) => c.id));
+  return listFieldRows(worldId, 'character').filter((row) => row.type === 'number').map((row) => ({
+    label: row.label,
+    values: characters.map((c) => {
+      const saved = values[c.id].find((v) => v.field_key === row.field_key)?.default_value_json;
+      return String(saved ?? row.default_value);
+    }),
+  }));
+}
 
 function loadParts(worldId) {
   const entries = getAllWorldEntries(worldId);
@@ -31,10 +44,11 @@ function loadParts(worldId) {
   }));
   const conditions = listConditionsByEntryIds(entries.filter((e) => e.trigger_type === 'state').map((e) => e.id));
   const watched = new Set([...conditions.values()].flat().map((c) => c.target_field.split('.').slice(0, 2).join('.')));
+  const characters = getCharactersByWorldId(worldId);
   return {
-    entries, fields, dice, watched,
+    entries, fields, dice, watched, characters,
+    attitudes: loadAttitudes(worldId, characters),
     personas: getPersonasByWorldId(worldId).filter((p) => p.name?.trim()),
-    characters: getCharactersByWorldId(worldId),
   };
 }
 
@@ -78,7 +92,7 @@ function brokenLinks({ entries, fields, dice, watched }) {
 function mechanicsNote(worldId) {
   const parts = loadParts(worldId);
   const missing = missingParts(parts);
-  const problems = [...brokenLinks(parts), ...leftoverPlaceholders(parts), ...cardGaps(worldId, parts)];
+  const problems = [...brokenLinks(parts), ...castProblems(parts), ...leftoverPlaceholders(parts), ...cardGaps(worldId, parts)];
   if (missing.length === 0 && problems.length === 0) return '\n机制检查：通过';
   return [
     '',

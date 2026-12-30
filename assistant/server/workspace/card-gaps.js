@@ -21,6 +21,21 @@ export function leftoverPlaceholders({ entries, dice, personas, characters }) {
   return names.length > 0 ? [`${names.join('')}里还有 [填：…] 占位 → 换成具体内容`] : [];
 }
 
+// 人设里会用全名，也会只叫名（去掉姓）
+const namesOf = (card) => [card.name, ...(card.name.length > 2 && !/[·・\s]/.test(card.name) ? [card.name.slice(-2)] : card.name.split(/[·・\s]/))].filter((n) => n.length > 1);
+
+/** 角色之间、玩家和角色之间没有关系，或几个角色的初始数值都一样：各自成岛，局面转不起来。 */
+export function castProblems({ personas, characters, attitudes }) {
+  if (characters.length < 2) return [];
+  const cast = [...personas, ...characters];
+  const strangers = cast.filter((card) => !characters.some((other) => other !== card && namesOf(other).some((n) => card.system_prompt?.includes(n))));
+  return [
+    strangers.length > 0 && `${strangers.map((c) => `「${c.name}」`).join('')}的人设没提到任何别的角色 → 在「过去经历」里点名写出和谁有什么旧账、现在想要对方什么`,
+    ...attitudes.filter(({ values }) => values.length === characters.length && new Set(values).size === 1)
+      .map(({ label }) => `几个角色的「${label}」初始值都一样 → 用 set_state 按各自与 {{user}} 的过去拉开`),
+  ].filter(Boolean);
+}
+
 /** 每张没填全的卡片一条，列出缺的字段，模型可以直接照着 update。 */
 export function cardGaps(worldId, cards) {
   return CARD_KINDS.flatMap(({ list, kind, entityType, required }) => {
