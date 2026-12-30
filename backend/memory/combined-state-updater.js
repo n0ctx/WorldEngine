@@ -6,6 +6,7 @@
  */
 
 import * as llm from '../llm/index.js';
+import { renderDiceSection } from '../prompts/dice-section.js';
 import { getMessagesBySessionId } from '../services/sessions.js';
 import { getWorldById } from '../db/queries/worlds.js';
 
@@ -84,6 +85,10 @@ export function buildTriggeredSettingText(world, personaName, activatedEntries) 
   const ids = new Set(activatedEntries.map((entry) => entry.id));
   if (!world || ids.size === 0) return '';
   return renderWorldEntries(world, personaName, (entry) => entry.trigger_type !== 'always' && ids.has(entry.id));
+}
+
+function buildDiceSettingText(world, personaName, charName, dice) {
+  return renderDiceSection(dice, (text) => applyTemplateVars(text, { user: personaName || '', char: charName, world: world?.name }));
 }
 
 function renderWorldEntries(world, personaName, include) {
@@ -182,7 +187,7 @@ export async function updateAllStates(worldId, characterIds, sessionId) {
   // 状态记忆常开：只要会话有消息就调用。
   const messages = getMessagesBySessionId(sessionId, ALL_MESSAGES_LIMIT, 0).map(toPromptMessage);
   if (messages.length === 0) return;
-  const { round, turnText, activatedEntries, evidenceMessageIds } = resolveCurrentRound(messages, session?.mode);
+  const { round, turnText, activatedEntries, evidenceMessageIds, dice } = resolveCurrentRound(messages, session?.mode);
 
   // ── 确定各类活跃字段 ──
   const targets = loadStateUpdateTargets(worldId, characterIds, world);
@@ -223,7 +228,11 @@ export async function updateAllStates(worldId, characterIds, sessionId) {
   const personaSetting = buildPersonaSettingText(world, persona);
   const cacheableSystem = buildCacheableSystemPrompt(worldId, targets, { schemaSections, responseKeys, worldSetting, personaSetting });
   const relevantIds = resolveRelevantEntityIds(sessionId, messages, { playerEntityId, mainCharacterEntityId });
-  const triggeredSetting = buildTriggeredSettingText(world, persona?.name, activatedEntries);
+  // 骰子要求常带状态后果（如「失败扣 10 点体力」），副模型须与正文模型看到同一份
+  const triggeredSetting = [
+    buildTriggeredSettingText(world, persona?.name, activatedEntries),
+    buildDiceSettingText(world, persona?.name, characters[0]?.name ?? null, dice),
+  ].filter(Boolean).join('\n\n');
   const runtimeUser = buildRuntimeUserPrompt({
     sessionId, worldId, mainCharacterEntityId, valueSections, dialogue, turnText, responseKeys, round, relevantIds, triggeredSetting,
   });

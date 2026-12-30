@@ -75,6 +75,15 @@ export function listPromptEntriesForExport(worldId) {
   ).all(worldId);
 }
 
+/** 绑定的状态用 field_key 表示，换到别的库也能找回；绑定已失效时为 NULL */
+export function listDiceForExport(worldId) {
+  return db.prepare(`
+    SELECT d.name, d.enabled, d.trigger_mode, d.face_source, d.faces, f.field_key, d.bands_json, d.sort_order
+    FROM world_dice d LEFT JOIN persona_state_fields f ON f.id = d.field_id
+    WHERE d.world_id = ? ORDER BY d.sort_order ASC, d.created_at ASC, d.rowid ASC
+  `).all(worldId);
+}
+
 export function listCharactersForExport(worldId) {
   return db.prepare(
     'SELECT * FROM characters WHERE world_id = ? ORDER BY sort_order ASC, created_at ASC',
@@ -147,6 +156,13 @@ export function insertPromptEntryRows(rows) {
   insertRows('world_prompt_entries', [
     'id', 'world_id', 'title', 'description', 'content', 'keywords', 'keyword_scope', 'trigger_type',
     'condition_logic', 'keyword_logic', 'active_turns', 'group_name', 'sort_order', 'token', 'enabled',
+    'created_at', 'updated_at',
+  ], rows);
+}
+
+export function insertDiceRows(rows) {
+  insertRows('world_dice', [
+    'id', 'world_id', 'name', 'enabled', 'trigger_mode', 'face_source', 'faces', 'field_id', 'bands_json', 'sort_order',
     'created_at', 'updated_at',
   ], rows);
 }

@@ -318,6 +318,11 @@ function applyEvent(task, payload) {
       task.activatedEntries = Array.isArray(payload.entries) ? payload.entries : [];
       changed = true;
       break;
+    case 'dice_rolled':
+      if (!payload.messageId) break;
+      task.messages = task.messages.map((msg) => (msg.id === payload.messageId ? { ...msg, dice_rolls: payload.dice } : msg));
+      changed = true;
+      break;
     case 'error':
       task.status = 'failed';
       task.error = payload.error || 'stream failed';

@@ -218,6 +218,24 @@ CREATE TABLE IF NOT EXISTS world_prompt_entries (
   updated_at      INTEGER NOT NULL
 );
 
+-- 骰子：field_id 被置空时 face_source 仍是 persona_state，表示绑定失效，不会改用固定面数。
+CREATE TABLE IF NOT EXISTS world_dice (
+  id           TEXT PRIMARY KEY,
+  world_id     TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  enabled      INTEGER NOT NULL DEFAULT 1,
+  trigger_mode TEXT NOT NULL DEFAULT 'manual',
+  face_source  TEXT NOT NULL DEFAULT 'fixed',
+  faces        INTEGER NOT NULL DEFAULT 20,
+  field_id     TEXT REFERENCES persona_state_fields(id) ON DELETE SET NULL,
+  bands_json   TEXT NOT NULL DEFAULT '[]',
+  sort_order   INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_world_dice_world_id ON world_dice(world_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_world_dice_field_id ON world_dice(field_id);
+
 CREATE TABLE IF NOT EXISTS custom_css_snippets (
   id             TEXT PRIMARY KEY,
   name           TEXT NOT NULL,
@@ -591,6 +609,8 @@ const MIGRATIONS = [
     addColumn(db, 'state_threads', 'evidence_quote', 'TEXT');
   },
   migrateStateFieldIdentity,
+  // 本轮掷骰的结果快照（JSON），跟随消息回退、分支和切换版本。
+  (db) => addColumn(db, 'messages', 'dice_rolls', 'TEXT'),
 ];
 
 export function initSchema(db) {

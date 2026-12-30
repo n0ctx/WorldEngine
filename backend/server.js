@@ -25,6 +25,7 @@ import worldsRoutes from './routes/worlds.js';
 import charactersRoutes from './routes/characters.js';
 import sessionsRoutes from './routes/sessions.js';
 import chatRoutes from './routes/chat.js';
+import diceRoutes from './routes/dice.js';
 import promptEntriesRoutes from './routes/prompt-entries.js';
 import stateFieldsRoutes from './routes/state-fields.js';
 import stateMemorySchemaRoutes from './routes/state-memory-schema.js';
@@ -162,6 +163,7 @@ export function createApp() {
   app.use('/api/config', configRoutes);
   app.use('/api/worlds', worldsRoutes);
   app.use('/api', charactersRoutes);
+  app.use('/api', diceRoutes);
   app.use('/api', sessionsRoutes);
   app.use('/api/sessions', chatRoutes);
   app.use('/api/sessions', sessionTimelineRoutes);

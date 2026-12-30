@@ -4,6 +4,7 @@ import {
   EXPORT_FORMAT_PERSONA,
   EXPORT_FORMAT_WORLD,
 } from './import-export-constants.js';
+import { normalizeDie } from './dice-rules.js';
 
 const MAX_CARD_ARRAY_ITEMS = 500;
 const MAX_TEXT_FIELD_LENGTH = 100000;
@@ -97,6 +98,22 @@ function assertPromptEntries(entries, label) {
       }
     }
     assertOptionalNumber(entry.sort_order, `${label}[${index}].sort_order`);
+  }
+}
+
+// 骰子没有数量上限，只受整张卡的大小限制；否则导出的卡可能导不回来
+function assertDice(dice) {
+  assert(Array.isArray(dice), 'dice 必须为数组');
+  for (const [index, die] of dice.entries()) {
+    const label = `dice[${index}]`;
+    assertPlainObject(die, label);
+    assertOptionalString(die.field_key, `${label}.field_key`, MAX_NAME_LENGTH);
+    assertOptionalNumber(die.sort_order, `${label}.sort_order`);
+    try {
+      normalizeDie(die);
+    } catch (err) {
+      throw new Error(`${label}：${err.message}`, { cause: err });
+    }
   }
 }
 
@@ -222,6 +239,7 @@ export function validateWorldImportPayload(data) {
   assertStateFields(data.character_state_fields ?? [], 'character_state_fields');
   assertStateFields(data.persona_state_fields ?? [], 'persona_state_fields');
   assertStateValues(data.world_state_values ?? [], 'world_state_values');
+  assertDice(data.dice ?? []);
 
   assertArray(data.characters ?? [], 'characters');
   for (const [index, character] of (data.characters ?? []).entries()) {

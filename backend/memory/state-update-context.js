@@ -27,6 +27,7 @@ import { ensureBaseEntities } from './state-memory-apply.js';
 import { selectRelevantEntities, renderEntityDirectory, renderRelevantThreadsForUpdate, renderEntityDetailsForUpdate, renderProfileGapsForUpdate, renderWorldTimeForUpdate } from './state-memory-render.js';
 import { captureFullSnapshot } from './state-rollback.js';
 import { splitRounds } from '../utils/session-rounds.js';
+import { currentRoundDice } from '../utils/round-dice.js';
 import { renderBackendPrompt } from '../prompts/prompt-loader.js';
 
 /**
@@ -278,7 +279,7 @@ export function captureBaselineIfAbsent(sessionId, worldId, characterIds) {
 
 /**
  * 本轮轮号 + 本轮原文（user+assistant 拼接，供 evidence 核验与地点解析用）
- * + 本轮正文生成时命中的非常驻条目（记在本轮 AI 回复上）。
+ * + 本轮正文生成时命中的非常驻条目（记在本轮 AI 回复上）+ 本轮掷骰记录。
  */
 export function resolveCurrentRound(messages, mode = 'chat') {
   const currentRound = splitRounds(messages).at(-1) ?? null;
@@ -289,7 +290,7 @@ export function resolveCurrentRound(messages, mode = 'chat') {
   const turnText = evidence.map(m => m.content).join('\n');
   const activatedEntries = roundMessages.findLast((m) => m.role === 'assistant')?.activated_entries ?? [];
   const evidenceMessageIds = evidence.map(m => m.id).filter(Boolean);
-  return { round, turnText, activatedEntries, evidenceMessageIds };
+  return { round, turnText, activatedEntries, evidenceMessageIds, dice: currentRoundDice(roundMessages) };
 }
 
 /** 会话使用的人设：会话指定的人设，否则世界默认人设。 */

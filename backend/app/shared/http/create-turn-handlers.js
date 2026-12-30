@@ -195,10 +195,13 @@ function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRe
      */
     generate: ({ requireContent, allowAttachments, logLabel }) => async (req, res) => {
       const { sessionId } = req.params;
-      const { content, attachments, diaryInjection } = req.body;
+      const { content, attachments, diaryInjection, diceIds = [] } = req.body;
 
       if (requireContent && (!content || typeof content !== 'string')) {
         return badRequest(req, res, 'content is required');
+      }
+      if (!Array.isArray(diceIds) || diceIds.some(id => typeof id !== 'string')) {
+        return badRequest(req, res, 'diceIds must be an array of strings');
       }
       if (!resolveSession(req, res)) return;
 
@@ -241,6 +244,7 @@ function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRe
         ...streamIo(sessionId, res),
         activeStreams,
         userMsgId,
+        dice: { messageId: userMsgId, diceIds, fresh: true },
         diaryInjection: typeof diaryInjection === 'string' ? diaryInjection : undefined,
       });
     },
@@ -256,9 +260,10 @@ function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRe
 
     regenerate: async (req, res) => {
       const { sessionId } = req.params;
-      const { afterMessageId } = req.body;
+      const { afterMessageId, reroll = false } = req.body;
 
       if (!afterMessageId) return badRequest(req, res, 'afterMessageId is required');
+      if (typeof reroll !== 'boolean') return badRequest(req, res, 'reroll must be a boolean');
       if (!resolveSession(req, res)) return;
 
       const afterMessage = getMessageById(afterMessageId);
@@ -284,6 +289,7 @@ function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRe
         mode,
         sessionId,
         afterMessageId,
+        reroll,
         ...streamIo(sessionId, res),
         activeStreams,
       });

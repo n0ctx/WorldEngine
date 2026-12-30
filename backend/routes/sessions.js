@@ -15,6 +15,7 @@ import {
   deleteMessage,
   deleteMessagesAfter,
 } from '../services/sessions.js';
+import { markDiceStale } from '../services/dice-roll.js';
 import { getCharacterById } from '../services/characters.js';
 import { getModeForSession } from '../app/modes/index.js';
 import { storyWriter } from '../app/shared/http/story-handlers.js';
@@ -124,7 +125,10 @@ router.put('/messages/:id', storyWriter((req, res) => {
 
   let updated;
   commitStory(msg.session_id, { reason: '编辑前' }, () => rewindStory(getModeForSession(msg.session_id), msg.session_id, {
-    truncate: () => { updated = updateMessageAndDeleteAfter(req.params.id, content); },
+    truncate: () => {
+      if (msg.role === 'user' && msg.content !== content) markDiceStale(msg);
+      updated = updateMessageAndDeleteAfter(req.params.id, content);
+    },
     redoLatestRound: msg.role === 'assistant' && msg.content !== content,
   }));
   res.json(updated);

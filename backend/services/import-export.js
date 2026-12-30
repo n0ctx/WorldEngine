@@ -6,6 +6,8 @@ import {
   validatePersonaImportPayload,
   validateWorldImportPayload,
 } from './import-export-validation.js';
+import { getPersonaStateFieldsByWorldId } from '../db/queries/persona-state-fields.js';
+import { normalizeDie } from './dice-rules.js';
 import { listConditionsByEntry, replaceEntryConditions } from '../db/queries/entry-conditions.js';
 import { normalizeToken } from '../db/queries/prompt-entries.js';
 import { parseRow as parseStateFieldRow } from '../db/queries/_state-fields-base.js';
@@ -18,12 +20,14 @@ import {
   getPersonaForExport,
   getStateFieldKeySet,
   insertCharacterRows,
+  insertDiceRows,
   insertPersonaRows,
   insertPromptEntryRows,
   insertStateFieldRows,
   insertStateValueRows,
   insertWorldRow,
   listCharactersForExport,
+  listDiceForExport,
   listGlobalCssSnippetsForExport,
   listGlobalRegexRulesForExport,
   listPersonasForExport,
@@ -253,6 +257,29 @@ function insertImportedStateFields(kind, worldId, fields, now) {
   })));
 }
 
+function serializeDie({ bands_json: bandsJson, ...die }) {
+  return { ...die, bands: JSON.parse(bandsJson) };
+}
+
+/** 须在玩家状态字段写入之后调用；找不到绑定的字段时保留骰子，绑定记为失效 */
+function insertImportedDice(worldId, dice, now) {
+  if (dice.length === 0) return;
+  const fieldIds = new Map(getPersonaStateFieldsByWorldId(worldId).map((field) => [field.field_key, field.id]));
+  insertDiceRows(dice.map((die, index) => {
+    const { bands, ...columns } = normalizeDie(die);
+    return {
+      ...columns,
+      id: crypto.randomUUID(),
+      world_id: worldId,
+      field_id: columns.face_source === 'persona_state' ? fieldIds.get(die.field_key) ?? null : null,
+      bands_json: JSON.stringify(bands),
+      sort_order: die.sort_order ?? index,
+      created_at: now,
+      updated_at: now,
+    };
+  }));
+}
+
 function insertImportedPersonas(saveAvatar, worldId, personas, personaFields, now) {
   const validFieldKeys = stateFieldKeySet(personaFields);
   const rows = personas.map((persona, index) => personaRow(saveAvatar, crypto.randomUUID(), worldId, persona, persona.sort_order ?? index, now));
@@ -296,6 +323,8 @@ function createImportedWorld(data, { saveAvatar }) {
 
   const personaFields = data.persona_state_fields ?? [];
   insertImportedStateFields('persona', worldId, personaFields, now);
+
+  insertImportedDice(worldId, data.dice ?? [], now);
 
   const activePersonaId = insertImportedPersonas(saveAvatar, worldId, personas, personaFields, now);
   setActivePersona(worldId, activePersonaId);
@@ -473,6 +502,7 @@ export function exportWorld(worldId) {
     },
     personas,
     prompt_entries: worldPromptEntries,
+    dice: listDiceForExport(worldId).map(serializeDie),
     world_state_fields: worldStateFields,
     character_state_fields: characterStateFields,
     persona_state_fields: personaStateFields,

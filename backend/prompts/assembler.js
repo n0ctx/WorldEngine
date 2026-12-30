@@ -20,6 +20,7 @@
  *   [7]  角色状态                     │
  *   [7.5] 状态记忆（<story_state>）   ┘
  *   [13] 当前用户消息（<user_input>）
+ *   [13.5] 本轮掷骰结果（<dice_result>；不参与资料裁剪，续写时附在被续写那轮的 user 消息末尾）
  *   [14] 后置提示词
  *
  * 每轮变化的内容全部放在历史之后，「system + 历史」整段可跨轮复用 prompt cache；
@@ -56,6 +57,7 @@ import { applyRules } from '../utils/regex-runner.js';
 import { applyTemplateVars } from '../utils/template-vars.js';
 import { createLogger } from '../utils/logger.js';
 import { loadBackendPrompt } from './prompt-loader.js';
+import { appendToLastUser, renderDiceSection } from './dice-section.js';
 import { parseSamplingOverrides } from '../utils/constants.js';
 import {
   CONTEXT_GUIDES,
@@ -265,7 +267,8 @@ function buildBaseMessages(systemContent, uncompressedMessages, visibleRounds, h
 }
 
 /** [13+14] 当前用户消息 + 后置提示词合并为一条 user message；没有当前用户消息时单独发后置提示词 */
-function pushCurrentUserTurn(messages, uncompressedMessages, postParts, ctx) {
+function pushCurrentUserTurn(messages, uncompressedMessages, parts, ctx) {
+  const postParts = parts.filter(Boolean);
   const currentUserMsg = getCurrentUserMessage(uncompressedMessages);
   if (currentUserMsg?.role === 'user') {
     const text = applyRules(currentUserMsg.content, 'prompt_only', ctx.worldId, ctx.mode);
@@ -321,7 +324,7 @@ async function buildChatSystemPrompt(sessionId, character, world, config, option
     postParts.push(tv('（你正在扮演{{char}}，请严格保持角色名字和设定。）'));
   }
   if (!continuation && config.suggestion_enabled) postParts.push(tv(CHAT_SUGGESTION_PROMPT));
-  return { ...system, ...material, suggestionText, postParts };
+  return { ...system, ...material, suggestionText, postParts, diceText: renderDiceSection(options.dice, tv) };
 }
 
 /**
@@ -359,7 +362,7 @@ export async function buildPrompt(sessionId, options = {}) {
   const context = await buildChatSystemPrompt(
     sessionId, character, world, config, { ...options, recallScope, storySummary, uncompressedMessages },
   );
-  const { cachedContent, systemContent, suggestionText, postParts } = context;
+  const { cachedContent, systemContent, suggestionText, postParts, diceText } = context;
 
   // ─── CONSTRUCT MESSAGES ───
   // [1-4] + [8.5] 合并为单条 system message，[12] 历史消息
@@ -371,7 +374,9 @@ export async function buildPrompt(sessionId, options = {}) {
   // 续写模式无"本轮新输入"，且后置提示词/suggestion 由 buildContinuationMessages 在续写指令里统一拼一次，
   // 这里整体跳过，避免重复注入与轮次错乱（prompt 自然以待续写的 assistant 收尾）。
   if (!continuation) {
-    pushCurrentUserTurn(messages, uncompressedMessages, postParts, historyCtx);
+    pushCurrentUserTurn(messages, uncompressedMessages, [diceText, ...postParts], historyCtx);
+  } else {
+    appendToLastUser(messages, diceText);
   }
   const temperature = world.temperature ?? config.llm.temperature;
   const baseMaxTokens = world.max_tokens ?? config.llm.max_tokens;
@@ -410,7 +415,7 @@ async function buildWritingSystemPrompt(sessionId, world, writing, persona, opti
   const material = await buildTurnSections(sessionId, 'writing', world, null, allWorldEntries, tv, options);
   const system = composeSystemContent(cachedSystemParts, buildSummarySystemParts(storySummary, tv));
   const suggestionText = writing.suggestion_enabled ? tv(WRITING_SUGGESTION_PROMPT) : null;
-  return { ...system, ...material, suggestionText };
+  return { ...system, ...material, suggestionText, diceText: renderDiceSection(options.dice, tv) };
 }
 
 /**
@@ -453,7 +458,7 @@ export async function buildWritingPrompt(sessionId, options = {}) {
     sessionId, world, writing, persona,
     { ...options, recallScope, storySummary, uncompressedMessages, stateInjectionBudget: config.state_injection_token_budget },
   );
-  const { cachedContent, systemContent, suggestionText } = context;
+  const { cachedContent, systemContent, suggestionText, diceText } = context;
 
   // ─── CONSTRUCT MESSAGES ───
   // [1-3] + [8.5] 合并为单条 system message，[12] 历史消息；代拟不带写作指令也不要选项，历史里同样不接选项
@@ -474,7 +479,9 @@ export async function buildWritingPrompt(sessionId, options = {}) {
       if (writing.suggestion_enabled) postParts.push(tv(WRITING_SUGGESTION_PROMPT));
     }
 
-    pushCurrentUserTurn(messages, uncompressedMessages, postParts, historyCtx);
+    pushCurrentUserTurn(messages, uncompressedMessages, [diceText, ...postParts], historyCtx);
+  } else {
+    appendToLastUser(messages, diceText);
   }
   const temperature = world.temperature ?? writing.temperature ?? config.llm.temperature;
   const baseMaxTokens = world.max_tokens ?? writing.max_tokens ?? config.llm.max_tokens;
