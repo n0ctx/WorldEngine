@@ -149,6 +149,7 @@ test('旧库升级：补上掷骰列，重复启动不出错', () => {
     old.db.exec('ALTER TABLE messages DROP COLUMN dice_rolls; DROP TABLE world_dice;');
     old.db.pragma(`user_version = ${old.db.pragma('user_version', { simple: true }) - 1}`);
     initSchema(old.db);
+    // guard-allow(tests): 连续执行两次，验证升级重复执行不出错
     initSchema(old.db);
     assert.ok(old.db.pragma('table_info(messages)').some((column) => column.name === 'dice_rolls'));
     assert.equal(old.db.prepare('SELECT COUNT(*) AS n FROM world_dice').get().n, 0);

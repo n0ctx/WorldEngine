@@ -5,8 +5,8 @@
 
 import crypto from 'node:crypto';
 import { listDiceByWorldId } from '../db/queries/dice.js';
-import { updateMessageDiceRolls } from '../db/queries/messages.js';
-import { getMessageById } from './sessions.js';
+import { getMessageById } from '../db/queries/messages.js';
+import { updateMessageDiceRolls } from '../db/queries/message-dice.js';
 import { getSessionPersonaStateValues } from '../db/queries/session-state-values.js';
 import { MAX_FACES, MIN_FACES } from './dice-rules.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
@@ -97,9 +97,4 @@ export function rollTurnDice({ sessionId, worldId, messageId = null, diceIds = [
 
 export function saveRoundDice(messageId, record) {
   updateMessageDiceRolls(messageId, record);
-}
-
-/** 玩家消息改过：保留上次掷了哪些骰子，下次生成时重掷。编辑与生成是两次请求，标记须落库。 */
-export function markDiceStale(message) {
-  updateMessageDiceRolls(message.id, { status: 'stale', results: message.dice_rolls?.results ?? [] });
 }

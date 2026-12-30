@@ -11,3 +11,8 @@ export function currentRoundDice(messages) {
   const record = reply?.dice_rolls ?? messages[user]?.dice_rolls ?? null;
   return record?.status === 'rolled' ? record : null;
 }
+
+/** dice_rolled 事件落到任务快照的消息上；没有 messageId 时结果随正文返回，这里不用改 */
+export function withDiceRolled(messages, { messageId, dice }) {
+  return messages.map((message) => (message.id === messageId ? { ...message, dice_rolls: dice } : message));
+}

@@ -14,7 +14,6 @@ import { buildTurnContext } from './build-turn-context.js';
 import { makeStreamErrorHandler, resolveContinuationBase } from './turn-helpers.js';
 import { ALL_MESSAGES_LIMIT } from '../../utils/constants.js';
 import { formatMeta } from '../../utils/logger.js';
-import { currentRoundDice } from '../../utils/round-dice.js';
 import { toPromptMessage } from '../../utils/turn-dialogue.js';
 import {
   closeSessionStreamSse,
@@ -29,7 +28,7 @@ import {
 export async function runTurnContinue({ mode, sessionId, emitSse: rawEmitSse, attachSse, activeStreams }) {
   const log = mode.log;
   const { session, worldId, characterIds } = mode.resolveScope(sessionId);
-  const { messages: baseMessages, lastAssistant } = resolveContinuationBase(mode, sessionId);
+  const { messages: baseMessages, lastAssistant, dice } = resolveContinuationBase(mode, sessionId);
   const originalContent = lastAssistant.content;
 
   log.info(`POST /continue  ${formatMeta({ session: sessionId.slice(0, 8) })}`);
@@ -53,7 +52,7 @@ export async function runTurnContinue({ mode, sessionId, emitSse: rawEmitSse, at
       const usageRef = {};
       const { messages, overrides, suggestionText } = await buildTurnContext(mode.id, sessionId, {
         continuation: true,
-        dice: currentRoundDice(baseMessages),
+        dice,
       });
       const usePrefill = supportsPrefill(mode.llm.prefillProvider());
       const continuationMessages = buildContinuationMessages(messages, toPromptMessage(lastAssistant).content, {

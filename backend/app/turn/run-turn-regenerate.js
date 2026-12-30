@@ -2,7 +2,6 @@ import { getRegenerationTail, updateMessageNextOptions, getRegenerationOriginals
 import { inStoryView } from '../../db/queries/story-view.js';
 import { getKeywordActiveState, setKeywordActiveState } from '../../db/queries/session-active-entries.js';
 import { getContextState, saveContextState } from '../../db/queries/context-blocks.js';
-import { saveRoundDice } from '../../services/dice-roll.js';
 import { commitStory } from '../../services/story-versions.js';
 import { rewindStory } from '../shared/rollback/rollback-session.js';
 import { buildTurnContext } from './build-turn-context.js';
@@ -43,7 +42,7 @@ export async function runTurnRegenerate({ mode, sessionId, afterMessageId, rerol
           throw new Error('故事已变更，未替换原文');
         }
         rewind();
-        if (candidate.dice) saveRoundDice(afterMessageId, candidate.dice.record);
+        candidate.commitDice?.();
         setKeywordActiveState(sessionId, candidate.keywords);
         saveContextState(sessionId, candidate.context);
         const assistant = mode.session.createMessage(data);

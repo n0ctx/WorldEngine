@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import db from '../index.js';
+import { encodeDiceRolls, parseDiceRolls } from './message-dice.js';
 
 /**
  * 创建消息
@@ -35,26 +36,6 @@ function hydrateMessageRow(row) {
   row.activated_entries = parseActivatedEntries(row.activated_entries);
   row.danmaku = parseTrimmedStrings(row.danmaku);
   row.dice_rolls = parseDiceRolls(row.dice_rolls);
-}
-
-function encodeDiceRolls(record) {
-  return record ? JSON.stringify(record) : null;
-}
-
-/** 掷骰记录 { status, results }；损坏时按没掷过处理 */
-function parseDiceRolls(raw) {
-  if (!raw) return null;
-  try {
-    const record = JSON.parse(raw);
-    return Array.isArray(record?.results) ? record : null;
-  } catch {
-    return null;
-  }
-}
-
-/** 更新单条消息的掷骰记录；传 null 清空 */
-export function updateMessageDiceRolls(id, record) {
-  db.prepare('UPDATE messages SET dice_rolls = ? WHERE id = ?').run(encodeDiceRolls(record), id);
 }
 
 /** next_options / danmaku：JSON 字符串数组，去掉空白项；为空或非法时返回 null */

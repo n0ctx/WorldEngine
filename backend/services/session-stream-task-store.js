@@ -1,3 +1,4 @@
+import { withDiceRolled } from '../utils/round-dice.js';
 import { randomUUID } from 'node:crypto';
 import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
 
@@ -300,6 +301,13 @@ function applyAssistantToMessages(task, assistant) {
   task.messages = [...task.messages, assistant];
 }
 
+// 各类事件对任务快照的改动
+const SNAPSHOT_PATCHES = {
+  entries_activated: (_task, { entries }) => ({ activatedEntries: Array.isArray(entries) ? entries : [] }),
+  dice_rolled: (task, payload) => ({ messages: withDiceRolled(task.messages, payload) }),
+  error: (_task, { error }) => ({ status: 'failed', error: error || 'stream failed' }),
+};
+
 function applyEvent(task, payload) {
   if (!task || !payload) return;
   if (payload.delta !== undefined) {
@@ -312,25 +320,9 @@ function applyEvent(task, payload) {
     scheduleProgressFlush(task);
     return;
   }
-  let changed = false;
-  switch (payload.type) {
-    case 'entries_activated':
-      task.activatedEntries = Array.isArray(payload.entries) ? payload.entries : [];
-      changed = true;
-      break;
-    case 'dice_rolled':
-      if (!payload.messageId) break;
-      task.messages = task.messages.map((msg) => (msg.id === payload.messageId ? { ...msg, dice_rolls: payload.dice } : msg));
-      changed = true;
-      break;
-    case 'error':
-      task.status = 'failed';
-      task.error = payload.error || 'stream failed';
-      changed = true;
-      break;
-    default:
-      break;
-  }
+  const patch = SNAPSHOT_PATCHES[payload.type];
+  let changed = Boolean(patch);
+  if (patch) Object.assign(task, patch(task, payload));
   if (payload.done === true) {
     task.status = 'postprocessing';
     task.streamingText = '';

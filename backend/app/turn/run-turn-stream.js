@@ -19,7 +19,7 @@ import {
 
 /**
  * 本轮骰子：在装配提示词之前掷好并落库，之后生成失败或中断再重试，点数都不变。
- * 重新生成的候选稿成功前不能动原记录，新点数先放在 candidate 上，随正文一起提交。
+ * 重新生成的候选稿成功前不能动原记录，新点数随正文在同一事务里提交。
  * 写作空输入没有玩家消息可挂，记到生成的正文上。
  */
 function createTurnDice({ sessionId, worldId, candidate, request, emitSse }) {
@@ -32,7 +32,7 @@ function createTurnDice({ sessionId, worldId, candidate, request, emitSse }) {
       const { record, rolled, changed } = rollTurnDice({ sessionId, worldId, ...request });
       if (!rolled) return record;
       const messageId = request.messageId ?? null;
-      if (candidate) candidate.dice = { record };
+      if (candidate) candidate.commitDice = () => saveRoundDice(messageId, record);
       else if (messageId) saveRoundDice(messageId, record);
       // 空结果也要记：否则续写这段正文时会误用玩家消息上那次的点数
       else reply = record ?? { status: 'rolled', results: [] };

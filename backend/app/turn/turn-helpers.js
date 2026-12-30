@@ -1,13 +1,14 @@
 import { createHttpError } from '../shared/http-error.js';
 import { ALL_MESSAGES_LIMIT } from '../../utils/constants.js';
 import { formatMeta } from '../../utils/logger.js';
+import { currentRoundDice } from '../../utils/round-dice.js';
 import {
   closeSessionStreamSse,
   failSessionStreamTask,
 } from '../../services/session-stream-task-store.js';
 
 /**
- * 续写的起点：最后一条 assistant。
+ * 续写的起点：最后一条 assistant，以及这一轮沿用的掷骰记录。
  * 不满足续写前提时抛 400，由路由层统一转成响应。
  */
 export function resolveContinuationBase(mode, sessionId) {
@@ -25,7 +26,7 @@ export function resolveContinuationBase(mode, sessionId) {
     throw createHttpError(400, '当前会话没有可续写的用户-助手轮次');
   }
 
-  return { messages, lastAssistant };
+  return { messages, lastAssistant, dice: currentRoundDice(messages) };
 }
 
 /**

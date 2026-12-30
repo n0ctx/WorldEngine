@@ -182,6 +182,17 @@ function recoverOriginals(sessionId, modeId, task) {
   return { sessionId, status: 'failed', originals, error: task?.error || '上次重新生成未完成' };
 }
 
+function generateBodyError({ content, diceIds = [] }, requireContent) {
+  if (requireContent && (!content || typeof content !== 'string')) return 'content is required';
+  const validDice = Array.isArray(diceIds) && diceIds.every(id => typeof id === 'string');
+  return validDice ? null : 'diceIds must be an array of strings';
+}
+
+function regenerateBodyError({ afterMessageId, reroll = false }) {
+  if (!afterMessageId) return 'afterMessageId is required';
+  return typeof reroll === 'boolean' ? null : 'reroll must be a boolean';
+}
+
 /** SSE 生成、续写及断线恢复端点共享的 handler。 */
 function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRequest, guardStreamEndpoints }) {
   const streamIo = (sessionId, res) => ({
@@ -195,14 +206,10 @@ function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRe
      */
     generate: ({ requireContent, allowAttachments, logLabel }) => async (req, res) => {
       const { sessionId } = req.params;
-      const { content, attachments, diaryInjection, diceIds = [] } = req.body;
+      const { content, attachments, diaryInjection, diceIds } = req.body;
 
-      if (requireContent && (!content || typeof content !== 'string')) {
-        return badRequest(req, res, 'content is required');
-      }
-      if (!Array.isArray(diceIds) || diceIds.some(id => typeof id !== 'string')) {
-        return badRequest(req, res, 'diceIds must be an array of strings');
-      }
+      const invalid = generateBodyError(req.body, requireContent);
+      if (invalid) return badRequest(req, res, invalid);
       if (!resolveSession(req, res)) return;
 
       let userMsgId = null;
@@ -260,10 +267,10 @@ function createStreamHandlers({ mode, resolveSession, emitSse, logNs, log, badRe
 
     regenerate: async (req, res) => {
       const { sessionId } = req.params;
-      const { afterMessageId, reroll = false } = req.body;
+      const { afterMessageId, reroll } = req.body;
 
-      if (!afterMessageId) return badRequest(req, res, 'afterMessageId is required');
-      if (typeof reroll !== 'boolean') return badRequest(req, res, 'reroll must be a boolean');
+      const invalid = regenerateBodyError(req.body);
+      if (invalid) return badRequest(req, res, invalid);
       if (!resolveSession(req, res)) return;
 
       const afterMessage = getMessageById(afterMessageId);

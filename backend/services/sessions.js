@@ -117,6 +117,7 @@ export function getMessageById(id) {
   return dbGetMessageById(id);
 }
 
+import { updateMessageDiceRolls } from '../db/queries/message-dice.js';
 export { getRegenerationOriginals } from '../db/queries/messages.js';
 
 export function getMessagesBySessionId(sessionId, limit, offset) {
@@ -132,9 +133,15 @@ export function commitMessageDeletion(sessionId, fromId, change) {
 }
 
 /**
- * 编辑消息：更新 content 并删除之后的所有消息
+ * 编辑消息：更新 content 并删除之后的所有消息。
+ * 玩家消息改了内容，原来的点数作废：记下当时掷了哪些骰子，下次生成时重掷。
+ * 编辑与生成是两次请求，标记须落库。
  */
 export function updateMessageAndDeleteAfter(id, content) {
+  const before = dbGetMessageById(id);
+  if (before?.role === 'user' && before.content !== content) {
+    updateMessageDiceRolls(id, { status: 'stale', results: before.dice_rolls?.results ?? [] });
+  }
   const updated = dbUpdateMessageContent(id, content);
   deleteMessagesAfter(id);
   log.info(`message.edit_and_truncate  ${formatMeta({ messageId: id, sessionId: updated?.session_id })}`);
