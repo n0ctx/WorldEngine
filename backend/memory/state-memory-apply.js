@@ -782,11 +782,12 @@ export function applyPresence({ sessionId, round, present, createdCharacterIds =
  * 且字段 `update_mode='llm_auto'` 且 `nearby_enabled=1`，经 validateValue 校验后写入。
  * @returns {{ applied: number, rejected: {ref: string, fieldKey?: string, reason: string}[] }}
  */
-export function applyEntityFields({ sessionId, worldId, entityFields, mainCharacterEntityId }) {
+export function applyEntityFields({ sessionId, worldId, entityFields, mainCharacterEntityId, characterFields }) {
   if (!entityFields || typeof entityFields !== 'object') return { applied: 0, rejected: [] };
 
   const index = buildEntityIndex(listCurrentEntities(sessionId));
-  const fieldByKey = new Map(getCharacterStateFieldsByWorldId(worldId).map((field) => [field.field_key, field]));
+  const fields = characterFields ?? getCharacterStateFieldsByWorldId(worldId);
+  const fieldByKey = new Map(fields.map((field) => [field.field_key, field]));
   const refIds = Object.keys(entityFields).map((ref) => resolveEntityRef(ref, index)).filter(Boolean);
   const currentValues = getEntityStateValues(sessionId, [...new Set(refIds)]);
   const rows = [];

@@ -27,6 +27,7 @@ import {
   getEntityStateValues,
   clearEntityStateValuesBySession,
 } from '../db/queries/session-entity-state-values.js';
+import { captureFieldIds, snapshotFieldResolver } from '../db/queries/state-field-identity.js';
 import { listCurrentEntities } from '../db/queries/state-memory.js';
 import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
 
@@ -34,11 +35,13 @@ function withoutNullValues(valueMap) {
   return Object.fromEntries(Object.entries(valueMap).filter(([, v]) => v != null));
 }
 
-function toStateValueRows(valueMap) {
-  return Object.entries(valueMap ?? {}).map(([fieldKey, runtimeValueJson]) => ({
-    fieldKey,
-    runtimeValueJson,
-  }));
+function toStateValueRows(resolve, scope, valueMap, owner = {}) {
+  const rows = [];
+  for (const [key, runtimeValueJson] of Object.entries(valueMap ?? {})) {
+    const fieldKey = resolve(scope, key);
+    if (fieldKey !== undefined) rows.push({ ...owner, fieldKey, runtimeValueJson });
+  }
+  return rows;
 }
 
 /**
@@ -50,11 +53,13 @@ function toStateValueRows(valueMap) {
  * @returns {{ world: object, persona: object, character: object }}
  */
 export function captureStateSnapshot(sessionId, worldId, characterIds) {
+  const fieldIds = captureFieldIds(worldId);
   const charValues = getSessionCharacterStateValuesByCharacterIds(sessionId, characterIds);
   const snapshot = {
     world: withoutNullValues(getSessionWorldStateValues(sessionId, worldId)),
     persona: withoutNullValues(getSessionPersonaStateValues(sessionId, worldId)),
     character: {},
+    ...(fieldIds && { fieldIds }),
   };
   for (const cid of characterIds) snapshot.character[cid] = withoutNullValues(charValues[cid]);
 
@@ -97,23 +102,21 @@ export function restoreStateFromSnapshot(sessionId, worldId, characterIds, snaps
   }
 
   withSessionStateTransaction(() => {
+    const resolve = snapshotFieldResolver(worldId, snapshot.fieldIds);
     // 世界状态：先清空，再批量写入快照值。
     clearSessionWorldStateValues(sessionId);
-    upsertSessionWorldStateValues(sessionId, worldId, toStateValueRows(snapshot.world));
+    upsertSessionWorldStateValues(sessionId, worldId, toStateValueRows(resolve, 'world', snapshot.world));
 
     // 玩家状态：先清空，再批量写入快照值。
     clearSessionPersonaStateValues(sessionId);
-    upsertSessionPersonaStateValues(sessionId, worldId, toStateValueRows(snapshot.persona));
+    upsertSessionPersonaStateValues(sessionId, worldId, toStateValueRows(resolve, 'persona', snapshot.persona));
 
     // 只替换本次会话中的角色状态，其他角色状态保持不变。
     clearSessionCharacterStateValuesByCharacterIds(sessionId, characterIds);
     const characterValues = [];
     for (const characterId of characterIds) {
       const state = snapshot.character?.[characterId];
-      if (!state) continue;
-      for (const [fieldKey, runtimeValueJson] of Object.entries(state)) {
-        characterValues.push({ characterId, fieldKey, runtimeValueJson });
-      }
+      characterValues.push(...toStateValueRows(resolve, 'character', state, { characterId }));
     }
     upsertSessionCharacterStateValues(sessionId, characterValues);
 
@@ -125,9 +128,7 @@ export function restoreStateFromSnapshot(sessionId, worldId, characterIds, snaps
       const entityValueRows = [];
       for (const [entityId, state] of Object.entries(snapshot.entityValues)) {
         if (!currentEntityIds.has(entityId)) continue;
-        for (const [fieldKey, runtimeValueJson] of Object.entries(state ?? {})) {
-          entityValueRows.push({ entityId, fieldKey, runtimeValueJson });
-        }
+        entityValueRows.push(...toStateValueRows(resolve, 'character', state, { entityId }));
       }
       upsertEntityStateValues(sessionId, entityValueRows);
     }

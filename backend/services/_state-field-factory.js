@@ -13,6 +13,7 @@
  *   persona-state-fields.js
  */
 
+import { withSessionStateTransaction } from '../db/queries/session-state-batch.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
 
 const log = createLogger('svc', 'green');
@@ -61,8 +62,10 @@ export function createStateFieldService(cfg) {
 
   function remove(id) {
     const field = queries.getById(id);
-    if (field) onDelete(field);
-    const result = queries.remove(id);
+    const result = withSessionStateTransaction(() => {
+      if (field) onDelete(field);
+      return queries.remove(id);
+    });
     if (field) {
       log.info(`${entity}.delete  ${formatMeta({ worldId: field.world_id, fieldId: id, fieldKey: field.field_key })}`);
     }

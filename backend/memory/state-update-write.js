@@ -5,6 +5,9 @@
  * 与本轮没写入的改动在同一事务里写入。
  */
 
+import { getWorldStateFieldsByWorldId } from '../db/queries/world-state-fields.js';
+import { getPersonaStateFieldsByWorldId } from '../db/queries/persona-state-fields.js';
+import { getCharacterStateFieldsByWorldId } from '../db/queries/character-state-fields.js';
 import { upsertSessionWorldStateValues } from '../db/queries/session-world-state-values.js';
 import { upsertSessionCharacterStateValues } from '../db/queries/session-character-state-values.js';
 import { upsertSessionPersonaStateValues } from '../db/queries/session-persona-state-values.js';
@@ -135,11 +138,18 @@ export async function writeStatePatch(patch, { sid, sessionId, worldId, world, t
 
   // 本轮各类状态与被拒改动的记录在同一事务里写入，中途出错整轮不落库
   withSessionStateTransaction(() => {
+    // 等待模型期间字段可能被删除或重建；旧响应不能写到新定义上。
+    const unchanged = (fields, load) => {
+      if (!fields.length) return [];
+      const expected = new Map(fields.map(field => [field.field_key, field.id]));
+      return load(worldId).filter(field => field.update_mode === 'llm_auto' && expected.get(field.field_key) === field.id);
+    };
+    const characterFields = unchanged(charSchemaFields, getCharacterStateFieldsByWorldId);
     // ── 写入各类状态（会话级） ──
     const fieldDrops = [
-      ...writeWorldState(patch, { sessionId, worldId, world, worldActiveFields, worldValueMap }),
-      ...writeCharacterStates(patch, { sessionId, charSchemaFields, charactersWithFields, charValueMaps }),
-      ...writePersonaState(patch, { sessionId, worldId, world, personaActiveFields, personaValueMap }),
+      ...writeWorldState(patch, { sessionId, worldId, world, worldActiveFields: unchanged(worldActiveFields, getWorldStateFieldsByWorldId), worldValueMap }),
+      ...writeCharacterStates(patch, { sessionId, charSchemaFields: characterFields, charactersWithFields, charValueMaps }),
+      ...writePersonaState(patch, { sessionId, worldId, world, personaActiveFields: unchanged(personaActiveFields, getPersonaStateFieldsByWorldId), personaValueMap }),
     ];
 
     // ── 状态记忆：实体档案/动态状态/关系/事项（memory）+ 在场名单（present）+ NPC 用户字段补丁（entity_fields） ──
@@ -150,7 +160,7 @@ export async function writeStatePatch(patch, { sid, sessionId, worldId, world, t
       sessionId, round, present: patch.present, createdCharacterIds: memoryResult.createdCharacterIds,
     });
     const entityFieldsResult = applyEntityFields({
-      sessionId, worldId, entityFields: patch.entity_fields, mainCharacterEntityId,
+      sessionId, worldId, entityFields: patch.entity_fields, mainCharacterEntityId, characterFields,
     });
     upsertStateUpdateRejections(sessionId, round, describeStateUpdateRejections(sessionId, worldId, {
       fieldDrops,

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { migrateStateFieldIdentity } from './migrations/state-field-identity.js';
 import { migrateAppearanceProfileKeys } from './migrations/appearance-profile-keys.js';
 import { migrateMiddleSummaryToContextBlocks } from './migrations/context-blocks.js';
 
@@ -589,6 +590,7 @@ const MIGRATIONS = [
     addColumn(db, 'state_threads', 'evidence_end', 'INTEGER');
     addColumn(db, 'state_threads', 'evidence_quote', 'TEXT');
   },
+  migrateStateFieldIdentity,
 ];
 
 export function initSchema(db) {

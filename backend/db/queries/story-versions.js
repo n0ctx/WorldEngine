@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import db from '../index.js';
+import { captureFieldIds, sessionFieldWorld, snapshotFieldResolver } from './state-field-identity.js';
 import { stripThinkBlocksFromText } from '../../utils/turn-dialogue.js';
 import { extractPreviewText } from '../../utils/text-preview.js';
 
@@ -34,7 +35,8 @@ export function saveVersion(sessionId, label, { pending = false } = {}) {
       const order = table === 'messages' ? 'created_at, rowid' : 'rowid';
       tables[table] = db.prepare(`SELECT * FROM ${table} WHERE session_id = ? ORDER BY ${order}`).all(sessionId);
     }
-    const snapshot = gzipSync(JSON.stringify({ format: 1, id, session, tables }), { level: 1 });
+    const fieldIds = captureFieldIds(sessionFieldWorld(sessionId));
+    const snapshot = gzipSync(JSON.stringify({ format: 1, id, session, tables, fieldIds }), { level: 1 });
     db.prepare(`INSERT INTO story_versions (id, session_id, label, preview, message_count, created_at, pending, snapshot)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, sessionId, label, preview(tables.messages), tables.messages.length, Date.now(), Number(pending), snapshot);
@@ -131,12 +133,24 @@ export function purgeVersionDiaries(sessionIds = null) {
   })();
 }
 
+function reconcileFieldKeys(sessionId, tables, fieldIds) {
+  const resolve = snapshotFieldResolver(sessionFieldWorld(sessionId), fieldIds);
+  for (const kind of ['world', 'persona', 'character', 'entity']) {
+    const table = `session_${kind}_state_values`;
+    tables[table] = tables[table].filter(row => {
+      row.field_key = resolve(kind === 'entity' ? 'character' : kind, row.field_key);
+      return row.field_key !== undefined;
+    });
+  }
+}
+
 export function restoreVersion(sessionId, versionId) {
   db.transaction(() => {
     const version = db.prepare('SELECT * FROM story_versions WHERE session_id = ? AND id = ?').get(sessionId, versionId);
     if (!version) throw notFound();
-    const { session, tables } = decode(version);
+    const { session, tables, fieldIds } = decode(version);
     detachDeletedCharacters(tables);
+    reconcileFieldKeys(sessionId, tables, fieldIds);
     // guard-allow(perf-shape): 固定的故事表清单，每张表一次删除当前会话的所有行。
     for (const table of STORY_TABLES) db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(sessionId);
     for (const table of STORY_TABLES) restoreRows(table, tables[table]);
