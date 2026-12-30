@@ -12,13 +12,14 @@ import {
 import {
   planCreateCss, planUpdateCss, planRemoveCss, planCreateRegex, planUpdateRegex, planRemoveRegex,
 } from './style.js';
+import { planCreateDie, planUpdateDie, planRemoveDie } from './dice.js';
 import { planUpdateConfig } from './config.js';
 import { runBatch } from './batch.js';
 import { MAX_BATCH_ITEMS, MAX_DELETE_REFS } from './limits.js';
 
-export const CREATE_KINDS = ['world', 'entry', 'field', 'character', 'persona', 'css', 'regex'];
-// 同一批里的校验与落库顺序：字段先于引用它的条目和卡片。
-const KIND_RANK = { field: 0, entry: 1, css: 2, regex: 2, persona: 3, character: 4 };
+export const CREATE_KINDS = ['world', 'entry', 'field', 'character', 'persona', 'dice', 'css', 'regex'];
+// 同一批里的校验与落库顺序：字段先于引用它的条目、骰子和卡片。
+const KIND_RANK = { field: 0, entry: 1, dice: 1, css: 2, regex: 2, persona: 3, character: 4 };
 const rankOfKind = (kind) => KIND_RANK[kind] ?? 5;
 const kindOfRef = (rawRef) => String(rawRef ?? '').trim().split(/[:@]/)[0];
 
@@ -32,6 +33,7 @@ function planCreate(session, { kind, data }, world, ctx) {
     case 'field': return planCreateField(targetWorld(), data, ctx);
     case 'character': return planCreateCharacter(targetWorld(), data, ctx);
     case 'persona': return planCreatePersona(targetWorld(), data, ctx);
+    case 'dice': return planCreateDie(targetWorld(), data, ctx);
     case 'css': return planCreateCss(data);
     case 'regex': return planCreateRegex(data, worldRef ? targetWorld() : session.worldId);
     default: return fail(`kind 只能是 ${CREATE_KINDS.join(' / ')}`);
@@ -66,6 +68,7 @@ function planUpdate(session, { ref: rawRef, data, invalid }, ctx) {
     case 'field': return planUpdateField(worldIdOf(ref, session), ref, data);
     case 'character': return planUpdateCharacter(ref.id, data, ctx);
     case 'persona': return planUpdatePersona(loadPersona(ref, ref.worldId ?? session.worldId), data, ctx);
+    case 'dice': return planUpdateDie(ref.id, data, ctx);
     case 'css': return planUpdateCss(ref.id, data);
     case 'regex': return planUpdateRegex(ref.id, data, ref.worldId ? worldIdOf(ref, session) : session.worldId);
     case 'config': return planUpdateConfig(data);
@@ -103,6 +106,7 @@ function planRemove(session, rawRef, ctx) {
     case 'field': return planRemoveField(worldIdOf(ref, session), ref);
     case 'character': return planRemoveCharacter(ref.id);
     case 'persona': return planRemovePersona(loadPersona(ref, ref.worldId ?? session.worldId), ctx);
+    case 'dice': return planRemoveDie(ref.id);
     case 'css': return planRemoveCss(ref.id);
     case 'regex': return planRemoveRegex(ref.id);
     default: return fail(`${ref.kind} 不支持删除`);

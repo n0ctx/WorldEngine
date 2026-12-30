@@ -1,4 +1,4 @@
-// 世界卡基础信息，以及读取世界时附带的目录（条目 / 字段 / 角色 / 玩家卡）。
+// 世界卡基础信息，以及读取世界时附带的目录（条目 / 字段 / 骰子 / 角色 / 玩家卡）。
 
 import { getAllWorlds } from '../../../backend/db/queries/worlds.js';
 import { getWorldById } from '../../../backend/services/worlds.js';
@@ -11,6 +11,7 @@ import { compact, fail, parseFields, requireObjectKeys, requireText } from './co
 import { intOrNull, numberOrNull, object, text } from './coerce.js';
 import { listFieldRows, fieldRef } from './fields.js';
 import { listCharacters, listPersonaRefs } from './cards.js';
+import { listDiceRows } from './dice.js';
 import { FIELD_TARGETS } from './refs.js';
 
 const WORLD_SPEC = { name: text, description: text, temperature: numberOrNull, max_tokens: intOrNull, profile: object };
@@ -37,6 +38,7 @@ export function viewWorld(worldId) {
     profile: worldProfileView(world.profile_defaults_json),
     entries: getAllWorldEntries(worldId).map((e) => `entry:${e.id} ${e.title}（${e.trigger_type}）`),
     fields,
+    dice: listDiceRows(worldId).map((die) => `${die.ref} ${die.name}（${die.trigger}，${die.faces}）`),
     characters: listCharacters(worldId),
     personas: listPersonaRefs(worldId),
   });

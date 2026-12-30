@@ -1,4 +1,4 @@
-// 关键词搜索：条目、字段、角色卡、玩家卡、世界简介，以及全局的 CSS 片段、正则规则、参考文档。只读。
+// 关键词搜索：条目、字段、骰子、角色卡、玩家卡、世界简介，以及全局的 CSS 片段、正则规则、参考文档。只读。
 
 import { getAllWorldEntries } from '../../../backend/db/queries/prompt-entries.js';
 import { getCharactersByWorldId } from '../../../backend/db/queries/characters.js';
@@ -6,6 +6,7 @@ import { getPersonasByWorldId } from '../../../backend/db/queries/personas.js';
 import { listCustomCssSnippets } from '../../../backend/db/queries/custom-css-snippets.js';
 import { listRegexRules } from '../../../backend/db/queries/regex-rules.js';
 import { getAllWorlds } from '../../../backend/db/queries/worlds.js';
+import { listDice } from '../../../backend/services/dice.js';
 import { getWorldById } from '../../../backend/services/worlds.js';
 
 import { fail } from './common.js';
@@ -14,7 +15,7 @@ import { listFieldRows, fieldRef } from './fields.js';
 import { searchDocs } from './docs.js';
 import { FIND_DEFAULT_LIMIT, FIND_MAX_LIMIT } from './limits.js';
 
-export const FIND_KINDS = ['world', 'entry', 'field', 'character', 'persona', 'css', 'regex', 'doc'];
+export const FIND_KINDS = ['world', 'entry', 'field', 'character', 'persona', 'dice', 'css', 'regex', 'doc'];
 const SNIPPET_RADIUS = 40;
 const MAX_SNIPPETS = 2;
 
@@ -73,6 +74,9 @@ function scanWorld(world, needle, wants, tagWorld) {
         }, needle));
       }
     }
+  }
+  if (wants('dice')) {
+    for (const d of listDice(world.id)) add(hitLine(`dice:${d.id}`, d.name, { name: d.name, bands: d.bands.map((band) => band.prompt) }, needle));
   }
   if (wants('character')) {
     for (const c of getCharactersByWorldId(world.id)) {

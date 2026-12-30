@@ -8,6 +8,7 @@ import { findField, viewField, listFields } from './fields.js';
 import {
   loadCharacter, loadPersona, viewCharacter, viewPersona, listCharacters, listPersonaRefs,
 } from './cards.js';
+import { listDiceRows, loadDie, viewDie } from './dice.js';
 import { loadCss, viewCss, listCss, loadRegex, viewRegex, listRegex } from './style.js';
 import { viewConfig } from './config.js';
 import { listDocs, readDoc } from './docs.js';
@@ -20,6 +21,7 @@ function readList(ref, session) {
     case 'fields': return listFields(worldIdOf(ref, session));
     case 'characters': return listCharacters(worldIdOf(ref, session));
     case 'personas': return listPersonaRefs(worldIdOf(ref, session));
+    case 'dice': return listDiceRows(worldIdOf(ref, session));
     case 'css': return listCss();
     case 'regex': return listRegex();
     case 'docs': return listDocs();
@@ -34,6 +36,7 @@ export function readItem(ref, session) {
     case 'field': return viewField(ref.target, findField(worldIdOf(ref, session), ref.target, ref.key));
     case 'character': return viewCharacter(loadCharacter(ref.id));
     case 'persona': return viewPersona(loadPersona(ref, ref.worldId ?? session.worldId));
+    case 'dice': return viewDie(loadDie(ref.id));
     case 'css': return viewCss(loadCss(ref.id));
     case 'regex': return viewRegex(loadRegex(ref.id));
     case 'config': return viewConfig();
@@ -43,9 +46,9 @@ export function readItem(ref, session) {
 
 const itemRefOf = (row) => String(typeof row === 'string' ? row : row.ref).split(' ')[0];
 
-// 目录行换成完整内容：条目、角色卡、玩家卡的列表支持；其余列表的目录行本身就是全部内容。
+// 目录行换成完整内容：条目、角色卡、玩家卡、骰子的列表支持；其余列表的目录行本身就是全部内容。
 function expandList(ref, rows, session) {
-  if (!['entries', 'characters', 'personas'].includes(ref.kind)) return rows;
+  if (!['entries', 'characters', 'personas', 'dice'].includes(ref.kind)) return rows;
   return rows.map((row) => readItem(parseRef(itemRefOf(row)), session));
 }
 

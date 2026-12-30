@@ -43,6 +43,15 @@ describe('骰子盘', () => {
     expect(screen.getByRole('button', { name: '骰子，已点亮 1 颗' })).toBeInTheDocument();
   });
 
+  it('写卡助手改了世界内容后重新读取骰子', async () => {
+    api.listDice.mockResolvedValue([]);
+    render(<MemoryRouter><DiceTray worldId="w" /></MemoryRouter>);
+    await waitFor(() => expect(api.listDice).toHaveBeenCalledTimes(1));
+    api.listDice.mockResolvedValue([die()]);
+    act(() => { window.dispatchEvent(new Event('we:world-updated')); });
+    await waitFor(() => expect(useDiceStore.getState().diceByWorld.w).toHaveLength(1));
+  });
+
   it('换到别的世界时清空点亮的骰子', () => {
     api.listDice.mockResolvedValue([]);
     const { rerender } = render(<MemoryRouter><DiceTray worldId="w1" /></MemoryRouter>);

@@ -21,7 +21,7 @@ test('写入成功后按资源类型派发刷新事件', () => {
 
 test('一次调用涉及多种资源时每种事件各派发一次', () => {
   const names = captureEvents();
-  dispatchToolRefresh({ toolName: 'create', target: 'field', targets: ['field', 'entry', 'persona', 'character'] }, { success: true });
+  dispatchToolRefresh({ toolName: 'create', target: 'field', targets: ['field', 'dice', 'entry', 'persona', 'character'] }, { success: true });
   assert.deepEqual(names, ['we:world-updated', 'we:persona-updated', 'we:character-updated']);
 });
 

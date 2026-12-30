@@ -1,6 +1,6 @@
 // 暴露给写卡助手的工具。参数只含需要模型创作或判断的内容，其余由工作区补齐。
 
-import { CREATE_KINDS, FIND_KINDS } from '../workspace/index.js';
+import { CREATE_KINDS, DICE_FIELDS, FIND_KINDS } from '../workspace/index.js';
 import { ENTRY_FIELDS } from '../workspace/entries.js';
 import { FIELD_FIELDS } from '../workspace/fields.js';
 import { CHARACTER_FIELDS, PERSONA_FIELDS } from '../workspace/cards.js';
@@ -19,6 +19,7 @@ const DATA_FIELDS_HELP = [
   `field: ${FIELD_FIELDS.join(', ')}（target: world/persona/character；type: number/text/enum/list/boolean/datetime/table；default 写原生值）`,
   `character: ${CHARACTER_FIELDS.join(', ')}（profile: { 档案字段标签: 文本或文本列表 }，如 { "性别": "女", "核心性格": ["冷静"] }；state: { 状态字段标签: 原生值 }）`,
   `persona: ${PERSONA_FIELDS.join(', ')}（profile 同角色卡，没有人格组；state: { 字段标签: 原生值 }）`,
+  `dice: ${DICE_FIELDS.join(', ')}（trigger: auto 每轮自动 / manual 玩家点亮；faces: 整数，或 "玩家.力量" 跟随数值状态；bands: { "1-5": "掷中时的提示词", "16+": "…" }，没写到的点数不影响故事）`,
   `css: ${CSS_FIELDS.join(', ')}`,
   `regex: ${REGEX_FIELDS.join(', ')}（scope: display_only/ai_output/user_input/prompt_only）`,
   'config: 全局设置的局部补丁，如 { "global_system_prompt": "…" }',
@@ -114,7 +115,7 @@ export function buildTools(workspace) {
       {
         ref: { type: 'string', description: '资源引用，如 world、entry:<id>、field:persona.生命、characters、doc:world' },
         refs: { type: 'array', items: { type: 'string' }, description: '一次读多个：["world", "entry:<id>", "character:<id>"]' },
-        full: { type: 'boolean', description: '读 entries / characters / personas 列表时带上每一项的完整内容' },
+        full: { type: 'boolean', description: '读 entries / characters / personas / dice 列表时带上每一项的完整内容' },
         filter: { type: 'string', description: '读列表时只保留包含这段文字的项' },
         offset: { type: 'integer', description: '内容被截断时，从这个位置继续读' },
       },
@@ -129,7 +130,7 @@ export function buildTools(workspace) {
     defineTool(
       'create',
       `新建资源，返回新资源的 ref。建一个写 kind + data；一次建多个写 items（最多 20 项，先全部校验，有一项不合格就整批不写）。`
-        + `同一批里字段先于条目和卡片建立，条目条件、卡片 state 可以引用同批新建的字段。world 需要单独创建。data 可用字段：\n${DATA_FIELDS_HELP}`,
+        + `同一批里字段先于条目、骰子和卡片建立，条目条件、骰子 faces、卡片 state 可以引用同批新建的字段。world 需要单独创建。data 可用字段：\n${DATA_FIELDS_HELP}`,
       {
         kind: { type: 'string', enum: CREATE_KINDS },
         data: { type: 'object', description: '新资源的内容' },
@@ -154,7 +155,7 @@ export function buildTools(workspace) {
       'update',
       '修改资源，data 只写要改的字段（字段同 create）。改一个写 ref + data；一次改多个写 items（最多 20 项，先全部校验，有一项不合格就整批不写）。'
         + '列表字段（keywords、conditions、options、columns，以及 profile / state 里的列表）写数组是整体替换，写 { add: […], remove: […] } 是增删单项。'
-        + '条目另可写 enabled（是否启用）和 order（从 1 开始的位置）。',
+        + '骰子的 bands 按档合并：只写要改的档，写 null 删掉该档。条目和骰子另可写 enabled（是否启用）和 order（从 1 开始的位置）。',
       {
         ref: { type: 'string' },
         data: { type: 'object', description: '要修改的字段' },
@@ -176,7 +177,7 @@ export function buildTools(workspace) {
         + 'old_text 照抄原文，默认必须只出现一次；要把所有出现处都换掉加 replace_all: true。同一资源改多处写 edits，全部匹配上才写入。字段目前为空时用 update。',
       {
         ref: { type: 'string' },
-        field: { type: 'string', description: '文本字段名；档案与全局设置可写点路径，如 profile.出身、writing.global_system_prompt' },
+        field: { type: 'string', description: '文本字段名；档案与全局设置可写点路径，如 profile.出身、骰子某一档的 bands.1-5、writing.global_system_prompt' },
         old_text: { type: 'string' },
         new_text: { type: 'string' },
         replace_all: { type: 'boolean' },
@@ -226,7 +227,7 @@ export function buildTools(workspace) {
     ),
     defineTool(
       'find',
-      '搜索关键词：当前世界的世界简介、条目、字段、角色卡、玩家卡，以及 CSS 片段、正则规则、参考文档。每条结果列出命中的字段名，可据此直接 edit。',
+      '搜索关键词：当前世界的世界简介、条目、字段、骰子、角色卡、玩家卡，以及 CSS 片段、正则规则、参考文档。每条结果列出命中的字段名，可据此直接 edit。',
       {
         query: { type: 'string' },
         kinds: { type: 'array', items: { type: 'string', enum: FIND_KINDS }, description: '只搜这些类型' },

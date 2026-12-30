@@ -68,7 +68,11 @@ export default function DiceTray({ worldId, disabled }) {
 
   useEffect(() => {
     enterWorld(worldId);
-    if (worldId) load(worldId).catch((err) => log.warn('dice.load_failed', err));
+    const refresh = () => { if (worldId) load(worldId).catch((err) => log.warn('dice.load_failed', err)); };
+    refresh();
+    // 写卡助手改了骰子或状态字段后重新读取
+    window.addEventListener('we:world-updated', refresh);
+    return () => window.removeEventListener('we:world-updated', refresh);
   }, [enterWorld, load, worldId]);
   useClickOutside(rootRef, () => setOpen(false));
   useEscapeKey(() => setOpen(false), open);

@@ -58,7 +58,11 @@ export default function DiceSection({ worldId }) {
   }, [load, worldId]);
   useEffect(() => {
     const timer = setTimeout(() => void reload(), 0);
-    return () => clearTimeout(timer);
+    window.addEventListener('we:world-updated', reload);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('we:world-updated', reload);
+    };
   }, [reload]);
 
   async function change(action, failed) {

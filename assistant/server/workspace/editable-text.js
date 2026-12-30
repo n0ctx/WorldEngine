@@ -7,6 +7,7 @@ import { worldIdOf } from './refs.js';
 import { loadEntry } from './entries.js';
 import { findField } from './fields.js';
 import { loadCharacter, loadPersona } from './cards.js';
+import { loadDie } from './dice.js';
 import { loadCss, loadRegex } from './style.js';
 import { readItem } from './read.js';
 
@@ -17,6 +18,7 @@ const TEXT_FIELDS = {
   field: ['label', 'description', 'update_instruction', 'prefix'],
   character: ['name', 'description', 'system_prompt', 'post_prompt', 'first_message'],
   persona: ['name', 'description', 'system_prompt'],
+  dice: ['name'],
   css: ['name', 'content'],
   regex: ['name', 'pattern', 'replacement'],
 };
@@ -36,6 +38,7 @@ function loadRow(ref, session) {
     case 'field': return findField(worldIdOf(ref, session), ref.target, ref.key);
     case 'character': return loadCharacter(ref.id);
     case 'persona': return loadPersona(ref, ref.worldId ?? session.worldId);
+    case 'dice': return loadDie(ref.id);
     case 'css': return loadCss(ref.id);
     case 'regex': return loadRegex(ref.id);
     default: return null;
@@ -44,7 +47,7 @@ function loadRow(ref, session) {
 
 const getPath = (source, dotted) => dotted.split('.').reduce((node, key) => (node == null ? undefined : node[key]), source);
 
-// 点路径（profile.性别、state.心情、全局设置的 writing.xxx）从读取视图取值；其余字段从原始记录取值。
+// 点路径（profile.性别、state.心情、bands.1-5、全局设置的 writing.xxx）从读取视图取值；其余字段从原始记录取值。
 export function readEditableText(ref, session, field) {
   const direct = TEXT_FIELDS[ref.kind];
   if (!direct || field.includes('.')) {

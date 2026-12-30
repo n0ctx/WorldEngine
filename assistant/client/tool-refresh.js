@@ -7,6 +7,7 @@ const TARGET_REFRESH_EVENTS = {
   world: 'we:world-updated',
   entry: 'we:world-updated',
   field: 'we:world-updated',
+  dice: 'we:world-updated',
   character: 'we:character-updated',
   persona: 'we:persona-updated',
   css: 'we:css-updated',

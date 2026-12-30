@@ -9,6 +9,7 @@ import { editWorkspaceResource } from './edit.js';
 import { findWorkspaceResources } from './find.js';
 
 export { CREATE_KINDS } from './write.js';
+export { DICE_FIELDS } from './dice.js';
 export { FIND_KINDS } from './find.js';
 
 export function createWorkspace(context = {}) {
