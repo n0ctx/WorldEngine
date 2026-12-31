@@ -52,6 +52,7 @@ describe('chapter grouping', () => {
     const msgs = Array.from({ length: 4 }, (_, idx) => ({ id: `m${idx}`, created_at: idx }));
     // 0 / 负数 / NaN 都应回落到 CHAPTER_MESSAGE_SIZE（默认 40），4 条 → 单章
     expect(groupMessagesIntoChapters(msgs, 0)).toHaveLength(1);
+    expect(groupMessagesIntoChapters(msgs, 0.5)).toHaveLength(1);
     expect(groupMessagesIntoChapters(msgs, -5)).toHaveLength(1);
     expect(groupMessagesIntoChapters(msgs, NaN)).toHaveLength(1);
   });

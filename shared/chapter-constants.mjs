@@ -10,6 +10,6 @@ export const CHAPTER_MESSAGE_SIZE = CHAPTER_TURN_SIZE * 2;
  */
 export function resolveChapterMessageSize(chapterTurnSize) {
   const n = Number(chapterTurnSize);
-  if (!Number.isFinite(n) || n <= 0) return CHAPTER_MESSAGE_SIZE;
+  if (!Number.isFinite(n) || n < 1) return CHAPTER_MESSAGE_SIZE;
   return Math.floor(n) * 2;
 }

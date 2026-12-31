@@ -1,4 +1,5 @@
 import { createConfigFile } from './config-file.js';
+import { normalizePositiveInteger, normalizeTemperature, normalizeTurnSizes } from './config-numbers.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLogger, formatMeta } from '../utils/logger.js';
@@ -188,20 +189,6 @@ function ensurePlainObject(value, fallback = {}) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : fallback;
 }
 
-function normalizePositiveInteger(value, fallback, { min = 1, max = 100000 } = {}) {
-  if (value == null) return fallback;
-  const number = Number(value);
-  if (!Number.isFinite(number)) return fallback;
-  return Math.min(max, Math.max(min, Math.trunc(number)));
-}
-
-function normalizeTemperature(value, fallback) {
-  if (value == null) return fallback;
-  const number = Number(value);
-  if (!Number.isFinite(number)) return fallback;
-  return Math.min(2, Math.max(0, number));
-}
-
 function normalizeSampling(value) {
   const src = ensurePlainObject(value);
   return Object.fromEntries(SAMPLING_PARAM_KEYS.map((key) => [key, normalizeSamplingValue(key, src[key])]));
@@ -279,16 +266,7 @@ function normalizeConfigForPersist(config) {
   normalized.ui = { ...structuredClone(DEFAULT_UI), ...ensurePlainObject(normalized.ui) };
   normalizeUiValues(normalized.ui);
   normalized.logging = { ...structuredClone(DEFAULT_LOGGING), ...ensurePlainObject(normalized.logging) };
-  normalized.chapter_turn_size = normalizePositiveInteger(
-    normalized.chapter_turn_size,
-    DEFAULT_CONFIG.chapter_turn_size,
-    { min: 1, max: 1000 },
-  );
-  normalized.page_turn_size = normalizePositiveInteger(
-    normalized.page_turn_size,
-    DEFAULT_CONFIG.page_turn_size,
-    { min: 1, max: 10000 },
-  );
+  normalizeTurnSizes(normalized, DEFAULT_CONFIG);
   normalized.short_term_token_budget = normalizePositiveInteger(
     normalized.short_term_token_budget,
     DEFAULT_CONFIG.short_term_token_budget,
@@ -494,6 +472,8 @@ function normalizeConfigSections(config) {
       },
     };
   }
+
+  normalizeTurnSizes(config, DEFAULT_CONFIG);
 
   // 补全 diary 命名空间（旧配置文件无此字段）
   if (!config.diary || typeof config.diary !== 'object') {

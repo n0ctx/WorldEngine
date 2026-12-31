@@ -10,6 +10,35 @@ const ctx = createRouteTestContext('config-route-suite', {
 
 after(() => ctx.close());
 
+test('写作分章和翻页只存正整数，清空或无效时继承，旧文件读取同样生效', async () => {
+  const before = ctx.sandbox.readConfig();
+  try {
+    const readSizes = async () => {
+      const { writing } = await (await ctx.request('/api/config')).json();
+      return [writing.chapter_turn_size, writing.page_turn_size];
+    };
+    const sizes = (value) => ({ chapter_turn_size: value, page_turn_size: value });
+    ctx.sandbox.writeConfig({ ...before, writing: { ...before.writing, ...sizes(0.5) } });
+    assert.deepEqual(await readSizes(), [1, 1]);
+    const invalid = { toString: 'x' };
+    ctx.sandbox.writeConfig({ ...before, writing: { ...before.writing, ...sizes(invalid) } });
+    assert.deepEqual(await readSizes(), [null, null]);
+    for (const [value, expected] of [
+      [0.5, 1], [-3, 1], [4.9, 4], ['abc', null], [3, 3], [null, null], ['', null], ['  ', null], [invalid, null],
+    ]) {
+      const response = await ctx.request('/api/config', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writing: sizes(value) }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await readSizes(), [expected, expected]);
+      const { writing } = ctx.sandbox.readConfig();
+      assert.deepEqual([writing.chapter_turn_size, writing.page_turn_size], [expected, expected]);
+    }
+  } finally {
+    ctx.sandbox.writeConfig(before);
+  }
+});
+
 test('GET /api/config 会隐藏真实 provider_keys 并暴露 has_key', async () => {
 
   const res = await ctx.request('/api/config');
