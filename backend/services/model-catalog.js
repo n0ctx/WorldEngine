@@ -8,7 +8,7 @@ import { DEFAULT_BASE_URLS } from '../llm/providers/_shared/base-urls.js';
 import { extractProviderError } from '../llm/providers/_shared/fetch-utils.js';
 import { ANTHROPIC_API_VERSION } from '../llm/providers/anthropic/constants.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
-import { OLLAMA_DEFAULT_BASE_URL, LMSTUDIO_DEFAULT_BASE_URL, LLAMACPP_DEFAULT_BASE_URL } from '../utils/constants.js';
+import { getProvider, providerFamily } from '../../shared/providers.mjs';
 import { getDynamicPricingOrEmpty, lookupPricingFromMap, getFallbackPricing, KNOWN_PRICES, toPrice1M } from './model-pricing.js';
 
 const log = createLogger('config', 'blue');
@@ -16,30 +16,6 @@ const log = createLogger('config', 'blue');
 // ============================================================
 // 模型列表拉取 — 公共逻辑
 // ============================================================
-
-/**
- * OpenAI-compatible 模型列表拉取（通用）
- * 适用于：OpenAI / OpenRouter / GLM / Kimi / MiniMax / DeepSeek / Grok / SiliconFlow / LM Studio / llama.cpp
- * 返回 { id, inputPrice?, outputPrice?, contextLimit? }[]，价格单位 $/1M tokens
- * 目前只有 OpenRouter 在模型列表 API 中返回价格
- */
-const OPENAI_COMPATIBLE_BASE_URLS = {
-  openai: 'https://api.openai.com/v1',
-  openrouter: 'https://openrouter.ai/api/v1',
-  glm: 'https://api.z.ai/api/paas/v4',
-  'glm-coding': 'https://api.z.ai/api/coding/paas/v4',
-  kimi: 'https://api.moonshot.cn/v1',
-  minimax: 'https://api.minimax.cn/v1',
-  deepseek: 'https://api.deepseek.com',
-  grok: 'https://api.x.ai/v1',
-  siliconflow: 'https://api.siliconflow.cn/v1',
-  qwen: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-  lmstudio: LMSTUDIO_DEFAULT_BASE_URL,
-  llamacpp: LLAMACPP_DEFAULT_BASE_URL,
-};
-
-// 本地 OpenAI 兼容服务的接口地址填到端口为止，对话与模型列表都在 /v1 下
-const LOCAL_V1_PROVIDERS = new Set(['lmstudio', 'llamacpp']);
 
 /** 填写的接口地址（留空用默认）校验后返回，供模型列表拉取 */
 function resolveFetchBaseUrl(provider, baseUrl) {
@@ -129,33 +105,25 @@ const XIAOMI_CODING_MODELS = withPlanQuota(['mimo-v2.6-pro', 'mimo-v2.6-flash'])
 const STATIC_MODELS = new Map([
   ['kimi-coding', withKnownPrices(['k3', 'k3-256k', 'kimi-for-coding', 'kimi-for-coding-highspeed'])],
   ['minimax-coding', MINIMAX_CODING_MODELS],
-  ['minimax-coding-intl', MINIMAX_CODING_MODELS],
   // Coding Plan 只开放这两个模型（旧名由服务端改道），按周额度计费
   ['glm-coding', withPlanQuota(['GLM-5.3', 'GLM-5.3-Flash'])],
   ['xiaomi', ['mimo-v2.6-pro', 'mimo-v2.6-pro-ultraspeed', 'mimo-v2.6-flash'].map((id) => ({ id }))],
   ['xiaomi-coding', XIAOMI_CODING_MODELS],
-  ['xiaomi-coding-sgp', XIAOMI_CODING_MODELS],
-  ['xiaomi-coding-ams', XIAOMI_CODING_MODELS],
 ]);
 
 /**
  * 有静态表的 provider 中，有模型列表端点的动态拉取；无端点或无 Key 时返回空数组
  * kimi-coding 走 OpenAI 兼容协议（chat 地址 /coding 下的 /v1/models）；
- * minimax-coding（国内站）/ minimax-coding-intl（国际站）走 Anthropic 兼容协议（与 chat 同源的 /anthropic/v1/models）；
- * xiaomi / xiaomi-coding（国内）/ -sgp（新加坡）/ -ams（欧洲）走 OpenAI 兼容协议（与 chat 同源的 /v1/models）
  */
 async function fetchListedModels(provider, apiKey, baseUrl) {
   if (!apiKey) return [];
-  switch (provider) {
+  switch (providerFamily(provider)) {
     case 'kimi-coding':
       return fetchOpenAICompatibleModels(`${resolveFetchBaseUrl(provider, baseUrl)}/v1`, apiKey, provider);
     case 'minimax-coding':
-    case 'minimax-coding-intl':
       return fetchAnthropicModels(resolveFetchBaseUrl(provider, baseUrl), apiKey, provider);
     case 'xiaomi':
     case 'xiaomi-coding':
-    case 'xiaomi-coding-sgp':
-    case 'xiaomi-coding-ams':
       return fetchOpenAICompatibleModels(resolveFetchBaseUrl(provider, baseUrl), apiKey, provider);
     default:
       return [];
@@ -163,7 +131,7 @@ async function fetchListedModels(provider, apiKey, baseUrl) {
 }
 
 export async function fetchModels(provider, apiKey, baseUrl) {
-  const staticModels = STATIC_MODELS.get(provider);
+  const staticModels = STATIC_MODELS.get(providerFamily(provider));
   if (staticModels) {
     // 优先动态拉取真实模型名（随会员档位与新模型上线变化），失败、无 Key 或无列表端点时回退静态表
     try {
@@ -198,7 +166,7 @@ export async function fetchModels(provider, apiKey, baseUrl) {
 
   // Ollama — 专有 /api/tags 接口（本地无价格）
   if (provider === 'ollama') {
-    const url = validateModelFetchBaseUrl(provider, baseUrl || OLLAMA_DEFAULT_BASE_URL);
+    const url = resolveFetchBaseUrl(provider, baseUrl);
     const resp = await fetch(`${url}/api/tags`);
     if (!resp.ok) throw new Error(`Ollama API ${resp.status}`);
     const data = await resp.json();
@@ -206,10 +174,10 @@ export async function fetchModels(provider, apiKey, baseUrl) {
   }
 
   // OpenAI-compatible 一族
-  const defaultBase = OPENAI_COMPATIBLE_BASE_URLS[provider];
-  if (defaultBase !== undefined) {
-    const base = validateModelFetchBaseUrl(provider, baseUrl || defaultBase);
-    return fetchOpenAICompatibleModels(LOCAL_V1_PROVIDERS.has(provider) ? `${base}/v1` : base, apiKey, provider);
+  const adapter = getProvider(provider)?.adapter;
+  if (adapter === 'openai-compatible' || adapter === 'local') {
+    const base = resolveFetchBaseUrl(provider, baseUrl);
+    return fetchOpenAICompatibleModels(adapter === 'local' ? `${base}/v1` : base, apiKey, provider);
   }
 
   throw new Error(`不支持的 provider: ${provider}`);

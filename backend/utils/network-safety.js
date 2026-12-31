@@ -1,7 +1,7 @@
 import net from 'node:net';
+import { isLocalProvider } from '../../shared/providers.mjs';
 
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0']);
-const LOCAL_PROVIDERS = new Set(['ollama', 'lmstudio', 'llamacpp']);
 
 function isPrivateIpv4(hostname) {
   const parts = hostname.split('.').map(Number);
@@ -57,7 +57,7 @@ export function validateModelFetchBaseUrl(provider, baseUrl) {
   const hostname = parsed.hostname.toLowerCase();
   const rawHostname = hostname.replace(/^\[|\]$/g, '');
 
-  if (LOCAL_PROVIDERS.has(provider)) {
+  if (isLocalProvider(provider)) {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new Error('本地 provider 的 Base URL 只支持 http/https');
     }

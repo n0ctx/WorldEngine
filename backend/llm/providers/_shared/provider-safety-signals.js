@@ -8,6 +8,7 @@
  * 调用方拿到 signal 后，自行决定写库 / 发 SSE / 日志。
  */
 
+import { getProvider } from '../../../../shared/providers.mjs';
 import crypto from 'node:crypto';
 
 const SAFETY_KEYWORDS = /(policy|safety|filter|content[_-]?policy|sensitive|moderation|refusal|prohibited)/i;
@@ -23,11 +24,9 @@ export function hashText(text) {
 }
 
 function detectAdapter(provider) {
-  if (provider === 'anthropic' || provider === 'kimi-coding' || provider === 'minimax-coding' || provider === 'minimax-coding-intl') return 'anthropic';
-  if (provider === 'gemini') return 'gemini';
-  if (provider === 'ollama' || provider === 'lmstudio' || provider === 'llamacpp') return provider;
-  if (provider === 'mock') return 'mock';
-  return OPENAI_COMPAT_ADAPTER;
+  const adapter = getProvider(provider)?.adapter;
+  if (adapter === 'local' || provider === 'mock') return provider;
+  return adapter ?? OPENAI_COMPAT_ADAPTER;
 }
 
 function baseSignal(context, overrides = {}) {

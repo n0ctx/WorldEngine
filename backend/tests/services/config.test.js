@@ -120,6 +120,17 @@ test('小米 Coding Plan 按已填的地区地址迁到对应服务商，Key 与
   assert.equal(getConfig().llm.base_url, proxy.base_url);
 });
 
+test('小米地区迁移不覆盖自定义端口、路径或查询参数', () => {
+  for (const suffix of [':8443/v1', '/custom', '/v1?route=custom']) {
+    const base_url = 'https://token-plan-sgp.xiaomimimo.com' + suffix;
+    sandbox.writeConfig({ llm: { provider: 'xiaomi-coding', base_url }, provider_keys: { 'xiaomi-coding': 'test' } });
+    const config = getConfig();
+    assert.equal(config.llm.base_url, base_url);
+    assert.equal(config.llm.provider, 'xiaomi-coding');
+    assert.equal(config.provider_keys['xiaomi-coding-sgp'], undefined);
+  }
+});
+
 test('对话和写作的行为配置分别保存', () => {
   fs.rmSync(sandbox.configPath, { force: true });
   updateConfig({

@@ -1,23 +1,4 @@
-const ANTHROPIC_EXPLICIT_PROVIDERS = new Set(['anthropic', 'kimi-coding', 'minimax-coding', 'minimax-coding-intl']);
-const DEEPSEEK_PREFIX_PROVIDERS = new Set(['deepseek']);
-const GEMINI_IMPLICIT_PROVIDERS = new Set(['gemini']);
-const LOCAL_OR_UNKNOWN_PROVIDERS = new Set(['ollama', 'lmstudio', 'llamacpp', 'mock']);
-
-const OPENAI_PREFIX_PROVIDERS = new Set([
-  'openai',
-  'openrouter',
-  'glm',
-  'glm-coding',
-  'kimi',
-  'minimax',
-  'grok',
-  'siliconflow',
-  'qwen',
-  'xiaomi',
-  'xiaomi-coding',
-  'xiaomi-coding-sgp',
-  'xiaomi-coding-ams',
-]);
+import { getProvider } from '../../../../shared/providers.mjs';
 
 function firstNumber(...values) {
   for (const value of values) {
@@ -33,12 +14,13 @@ function setIfNumber(target, key, value) {
 }
 
 export function getPromptCacheStrategy(provider) {
-  if (ANTHROPIC_EXPLICIT_PROVIDERS.has(provider)) return 'anthropic-explicit';
-  if (DEEPSEEK_PREFIX_PROVIDERS.has(provider)) return 'deepseek-prefix';
-  if (GEMINI_IMPLICIT_PROVIDERS.has(provider)) return 'gemini-implicit';
-  if (OPENAI_PREFIX_PROVIDERS.has(provider)) return 'openai-prefix';
-  if (LOCAL_OR_UNKNOWN_PROVIDERS.has(provider)) return 'local-or-unknown';
-  return 'local-or-unknown';
+  if (provider === 'deepseek') return 'deepseek-prefix';
+  switch (getProvider(provider)?.adapter) {
+    case 'anthropic': return 'anthropic-explicit';
+    case 'gemini': return 'gemini-implicit';
+    case 'openai-compatible': return 'openai-prefix';
+    default: return 'local-or-unknown';
+  }
 }
 
 /** provider.usage 日志用的缓存字段：各家字段名差异沿用 recordTokenUsage 的归一。 */

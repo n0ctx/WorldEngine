@@ -4,6 +4,7 @@ import {
   THINKING_BUDGET_MEDIUM,
   THINKING_BUDGET_HIGH,
 } from '../../../utils/constants.js';
+import { providerFamily } from '../../../../shared/providers.mjs';
 import { normalizeThinkingLevel, usesQwen4RpThinking } from '../../../../shared/thinking-levels.mjs';
 import { resolveThinkingEffort } from '../_shared/thinking-budget.js';
 
@@ -54,7 +55,7 @@ export function applyThinkingToOpenAICompatibleBody(body, config) {
   const state = disabled ? 'disabled' : 'enabled';
   const effort = resolveThinkingEffort(lvl);
 
-  switch (provider) {
+  switch (providerFamily(provider)) {
     case 'openai':
       body.reasoning_effort = disabled ? 'none' : effort;
       return state;
@@ -66,8 +67,6 @@ export function applyThinkingToOpenAICompatibleBody(body, config) {
       return state;
     case 'xiaomi':
     case 'xiaomi-coding':
-    case 'xiaomi-coding-sgp':
-    case 'xiaomi-coding-ams':
       body.thinking = { type: state };
       return state;
     case 'minimax':

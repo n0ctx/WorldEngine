@@ -1,3 +1,5 @@
+import { PROVIDERS } from './providers.mjs';
+
 // 各服务商「思考强度」可选档位的单一来源：前端设置页的选项、后端的配置校验与请求体拼装都以此为准。
 // 档位依据 2026-10 各家官方接口文档；档位如何写进请求体见
 // backend/llm/providers/openai-compatible/thinking.js、anthropic/index.js、gemini/index.js、ollama/native.js。
@@ -42,7 +44,7 @@ const QWEN_LEVELS = [off(), on('强度由模型决定'), ...budgets('qwen')];
 const LOCAL_EFFORT_LEVELS = [off(), ...efforts(['low', 'medium', 'high'])];
 const QWEN4_RP_LEVELS = [off(), ...efforts(['low', 'high', 'xhigh'])];
 
-export const PROVIDER_THINKING_LEVELS = Object.freeze({
+const FAMILY_LEVELS = {
   openai: [
     off('GPT-6 Astra、GPT-6.1 Sol 除外'),
     ...efforts(['low', 'medium', 'high']),
@@ -67,18 +69,19 @@ export const PROVIDER_THINKING_LEVELS = Object.freeze({
   qwen: [...QWEN_LEVELS, ...efforts(['low', 'medium', 'xhigh'], 'Qwen3.8')],
   xiaomi: [off(), on()],
   'xiaomi-coding': [off(), on()],
-  'xiaomi-coding-sgp': [off(), on()],
-  'xiaomi-coding-ams': [off(), on()],
   glm: [off('GLM-5.2 及更早'), on(), ...efforts(['low', 'high', 'max'], 'GLM-5.2 及以上')],
   'glm-coding': [off('服务端按低档思考'), on(), ...efforts(['low', 'high', 'max'])],
   kimi: [off('K2.6'), ...efforts(['low', 'high', 'max'], 'K3')],
   'kimi-coding': [off('改由 K2.8 Preview 不思考作答'), ...efforts(['low', 'high', 'max'], 'highspeed 除外')],
   minimax: MINIMAX_LEVELS,
   'minimax-coding': MINIMAX_LEVELS,
-  'minimax-coding-intl': MINIMAX_LEVELS,
   ollama: LOCAL_EFFORT_LEVELS,
   llamacpp: LOCAL_EFFORT_LEVELS,
-});
+};
+
+export const PROVIDER_THINKING_LEVELS = Object.freeze(Object.fromEntries(
+  PROVIDERS.filter(({ family }) => FAMILY_LEVELS[family]).map(({ id, family }) => [id, FAMILY_LEVELS[family]]),
+));
 
 export function usesQwen4RpThinking(provider, model) {
   return provider === 'llamacpp' && model === 'qwen4-35b-rp';

@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import { parseSSE } from '../../llm/providers/_shared/fetch-utils.js';
 import { applyThinkingToOpenAICompatibleBody } from '../../llm/providers/openai-compatible/thinking.js';
 import { OPENAI_COMPATIBLE, getBaseUrl } from '../../llm/providers/_shared/base-urls.js';
+import { PROVIDERS } from '../../../shared/providers.mjs';
 import { PROVIDER_THINKING_LEVELS, THINKING_BUDGET_HIGH } from '../../../shared/thinking-levels.mjs';
 
 // ollama 走原生接口，思考字段由 ollama-native.test.js 覆盖
 const LOCAL_PROVIDERS = ['lmstudio', 'llamacpp'];
-// 这两家在 OPENAI_COMPATIBLE 集合里，但请求走 Anthropic 适配器（见 cloud-router.js），由 anthropic 的测试覆盖
-const NAMED_ADAPTER_PROVIDERS = ['kimi-coding', 'minimax-coding', 'minimax-coding-intl'];
 
 test('parseSSE 支持 Web ReadableStream 返回体', async () => {
   const encoder = new TextEncoder();
@@ -202,8 +201,7 @@ test('applyThinking: thinking_level 为空时返回 null', () => {
 test('applyThinking: openai-compatible 族档位表里的每个档位都写出了请求字段', () => {
   const otherAdapters = [];
   for (const [provider, options] of Object.entries(PROVIDER_THINKING_LEVELS)) {
-    const viaThisFunction = (OPENAI_COMPATIBLE.has(provider) || LOCAL_PROVIDERS.includes(provider))
-      && !NAMED_ADAPTER_PROVIDERS.includes(provider);
+    const viaThisFunction = OPENAI_COMPATIBLE.has(provider) || LOCAL_PROVIDERS.includes(provider);
     if (!viaThisFunction) {
       otherAdapters.push(provider);
       continue;
@@ -215,5 +213,6 @@ test('applyThinking: openai-compatible 族档位表里的每个档位都写出�
     }
   }
   // 其余走 Anthropic / Gemini 适配器或 Ollama 原生接口，由 thinking-request-body.test.js、ollama-native.test.js 逐档覆盖
-  assert.deepEqual(otherAdapters.sort(), ['anthropic', 'gemini', 'kimi-coding', 'minimax-coding', 'minimax-coding-intl', 'ollama']);
+  const expected = PROVIDERS.filter(({ adapter, id }) => adapter === 'anthropic' || adapter === 'gemini' || id === 'ollama');
+  assert.deepEqual(otherAdapters.sort(), expected.map(({ id }) => id).sort());
 });

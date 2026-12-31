@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PROVIDERS } from '../../../shared/providers.mjs';
 import { PROVIDER_THINKING_LEVELS } from '../../../shared/thinking-levels.mjs';
 
 // 走 Anthropic / Gemini 适配器的 provider：思考档位写进请求体的方式，以及档位表与后端的对齐。
@@ -165,8 +166,11 @@ test('gemini 强度档 → thinkingLevel，预算档 → thinkingBudget，二者
 });
 
 test('Anthropic / Gemini 适配器：档位表里的每个档位都写出了请求字段', async () => {
-  const configs = { anthropic: anthropicConfig, gemini: geminiConfig, 'kimi-coding': kimiConfig, 'minimax-coding': minimaxConfig, 'minimax-coding-intl': { ...minimaxConfig, provider: 'minimax-coding-intl' } };
-  for (const [provider, config] of Object.entries(configs)) {
+  const configs = { anthropic: anthropicConfig, gemini: geminiConfig, 'kimi-coding': kimiConfig, 'minimax-coding': minimaxConfig };
+  for (const { id: provider, family, adapter } of PROVIDERS) {
+    if (adapter !== 'anthropic' && adapter !== 'gemini') continue;
+    assert.ok(configs[family], provider);
+    const config = { ...configs[family], provider };
     for (const { value } of PROVIDER_THINKING_LEVELS[provider]) {
       const body = await captureBody({ ...config, thinking_level: value });
       const written = body.thinking ?? body.output_config ?? body.generationConfig?.thinkingConfig;

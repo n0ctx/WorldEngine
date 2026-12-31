@@ -8,7 +8,7 @@
  *   gemini/             Gemini generateContent API
  */
 
-import { OPENAI_COMPATIBLE } from './_shared/base-urls.js';
+import { getProvider } from '../../../shared/providers.mjs';
 import { apiError } from './_shared/fetch-utils.js';
 import {
   streamOpenAICompatible,
@@ -26,21 +26,11 @@ import {
   completeGeminiWithTools,
 } from './gemini/index.js';
 
-const NAMED_ADAPTERS = {
-  'kimi-coding': {
-    stream: streamAnthropic,
-    complete: completeAnthropic,
-    completeWithTools: completeAnthropicWithTools,
-  },
-  'minimax-coding': {
-    stream: streamAnthropic,
-    complete: completeAnthropic,
-    completeWithTools: completeAnthropicWithTools,
-  },
-  'minimax-coding-intl': {
-    stream: streamAnthropic,
-    complete: completeAnthropic,
-    completeWithTools: completeAnthropicWithTools,
+const ADAPTERS = {
+  'openai-compatible': {
+    stream: streamOpenAICompatible,
+    complete: completeOpenAICompatible,
+    completeWithTools: completeOpenAICompatibleWithTools,
   },
   anthropic: {
     stream: streamAnthropic,
@@ -54,16 +44,8 @@ const NAMED_ADAPTERS = {
   },
 };
 
-const OPENAI_COMPATIBLE_ADAPTER = {
-  stream: streamOpenAICompatible,
-  complete: completeOpenAICompatible,
-  completeWithTools: completeOpenAICompatibleWithTools,
-};
-
 function getAdapter(provider) {
-  if (NAMED_ADAPTERS[provider]) return NAMED_ADAPTERS[provider];
-  if (OPENAI_COMPATIBLE.has(provider)) return OPENAI_COMPATIBLE_ADAPTER;
-  return null;
+  return ADAPTERS[getProvider(provider)?.adapter] ?? null;
 }
 
 export function isCloudProvider(provider) {

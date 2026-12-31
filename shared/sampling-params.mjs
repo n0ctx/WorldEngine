@@ -1,3 +1,5 @@
+import { providerFamily } from './providers.mjs';
+
 // 各服务商可调的采样参数的单一来源：前端设置页显示哪些项、后端的配置校验与请求体拼装都以此为准。
 // 依据 2026-10 各家官方接口文档；参数如何写进请求体见 backend/llm/providers/_shared/sampling.js。
 // 表里没有的服务商（DeepSeek、Kimi、Anthropic 等）采样参数被固定、忽略或会被拒，一律不发送。
@@ -48,13 +50,10 @@ const PROVIDER_SAMPLING_PARAMS = Object.freeze({
   'glm-coding': TOP_P_ONLY,
   minimax: TOP_P_ONLY,
   'minimax-coding': TOP_P_ONLY,
-  'minimax-coding-intl': TOP_P_ONLY,
   qwen: ['top_p', 'top_k', 'repetition_penalty', 'presence_penalty'],
   siliconflow: ['top_p', 'top_k', 'min_p', 'frequency_penalty'],
   xiaomi: OPENAI_STYLE,
   'xiaomi-coding': OPENAI_STYLE,
-  'xiaomi-coding-sgp': OPENAI_STYLE,
-  'xiaomi-coding-ams': OPENAI_STYLE,
   gemini: ['top_p', 'top_k'],
   ollama: SAMPLING_PARAM_KEYS,
   llamacpp: SAMPLING_PARAM_KEYS,
@@ -62,7 +61,7 @@ const PROVIDER_SAMPLING_PARAMS = Object.freeze({
 });
 
 export function getSupportedSamplingParams(provider) {
-  return PROVIDER_SAMPLING_PARAMS[provider] ?? [];
+  return PROVIDER_SAMPLING_PARAMS[providerFamily(provider)] ?? [];
 }
 
 /** 规整成范围内的数字；留空或不是数字时为 null（= 不发送） */

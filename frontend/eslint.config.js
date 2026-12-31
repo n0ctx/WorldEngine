@@ -50,8 +50,8 @@ export default defineConfig([
           message: '禁止内联 style 设置视觉属性，请使用 CSS 类或 CSS 变量。豁免：animationDelay、transform、transition。',
         },
         // 禁止重复硬编码已有单一来源的字面量；常量定义在 shared/runtime-constants.mjs，通过 src/utils/constants.js re-export
-        { selector: "Literal[value='http://localhost:11434']", message: "用 OLLAMA_DEFAULT_BASE_URL（src/utils/constants.js）替代字面量。" },
-        { selector: "Literal[value='http://localhost:1234']",  message: "用 LMSTUDIO_DEFAULT_BASE_URL（src/utils/constants.js）替代字面量。" },
+        { selector: "Literal[value='http://localhost:11434']", message: "用 OLLAMA_DEFAULT_BASE_URL（shared/runtime-constants.mjs）替代字面量。" },
+        { selector: "Literal[value='http://localhost:1234']",  message: "用 LMSTUDIO_DEFAULT_BASE_URL（shared/runtime-constants.mjs）替代字面量。" },
       ],
     },
   },

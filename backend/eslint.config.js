@@ -19,8 +19,8 @@ const sharedConstantRestrictions = [
   { selector: "Literal[value='https://api.anthropic.com']",       message: "用 DEFAULT_BASE_URLS.anthropic（llm/providers/_shared/base-urls.js）替代字面量。" },
   { selector: "Literal[value='2023-06-01']",                      message: "用 ANTHROPIC_API_VERSION（llm/providers/anthropic/constants.js）替代字面量。" },
   { selector: "Literal[value='prompt-caching-2024-07-31']",       message: "用 ANTHROPIC_PROMPT_CACHING_BETA（llm/providers/anthropic/constants.js）替代字面量。" },
-  { selector: "Literal[value='http://localhost:11434']",          message: "用 OLLAMA_DEFAULT_BASE_URL（utils/constants.js）替代字面量。" },
-  { selector: "Literal[value='http://localhost:1234']",           message: "用 LMSTUDIO_DEFAULT_BASE_URL（utils/constants.js）替代字面量。" },
+  { selector: "Literal[value='http://localhost:11434']",          message: "用 OLLAMA_DEFAULT_BASE_URL（shared/runtime-constants.mjs）替代字面量。" },
+  { selector: "Literal[value='http://localhost:1234']",           message: "用 LMSTUDIO_DEFAULT_BASE_URL（shared/runtime-constants.mjs）替代字面量。" },
 ];
 
 export default [
@@ -71,14 +71,10 @@ export default [
     },
   },
   // 常量定义文件本身需要写字面量，单独豁免。
-  // services/model-catalog.js 内 OPENAI_COMPATIBLE_BASE_URLS 与 _shared/base-urls.js 内 chat 路径副本是有意 drift
-  // （kimi-coding 的 /models 端点用 /coding/v1，chat 端点用 /coding），必须独立维护，豁免本规则。
   {
     files: [
       'services/import-export-constants.js',
-      'llm/providers/_shared/base-urls.js',
       'llm/providers/anthropic/constants.js',
-      'services/model-catalog.js',
     ],
     rules: {
       'no-restricted-syntax': 'off',

@@ -1,9 +1,8 @@
 import { loadBackendPrompt } from '../../prompts/prompt-loader.js';
-
-const PREFILL_PROVIDERS = new Set(['anthropic', 'kimi-coding', 'minimax-coding', 'minimax-coding-intl']);
+import { getProvider } from '../../../shared/providers.mjs';
 
 export function supportsPrefill(provider) {
-  return PREFILL_PROVIDERS.has(provider);
+  return getProvider(provider)?.adapter === 'anthropic';
 }
 
 const CONTINUE_USER_INSTRUCTION = loadBackendPrompt('continue-user-instruction.md');

@@ -5,11 +5,7 @@
  * 两种接口共用这里的请求、流式输出、工具循环与错误处理，只在请求体与响应解析上分开。
  */
 
-import {
-  OLLAMA_DEFAULT_BASE_URL,
-  LMSTUDIO_DEFAULT_BASE_URL,
-  LLAMACPP_DEFAULT_BASE_URL,
-} from '../../../utils/constants.js';
+import { getBaseUrl } from '../_shared/base-urls.js';
 import { applyThinkingToOpenAICompatibleBody } from '../openai-compatible/thinking.js';
 import { resolveSamplingFields } from '../_shared/sampling.js';
 import { OLLAMA_NATIVE_PROTOCOL } from './native.js';
@@ -35,12 +31,6 @@ function makeLocalErrorSignal(config, status, body, phase) {
   };
 }
 
-const DEFAULT_BASE_URLS = {
-  ollama: OLLAMA_DEFAULT_BASE_URL,
-  lmstudio: LMSTUDIO_DEFAULT_BASE_URL,
-  llamacpp: LLAMACPP_DEFAULT_BASE_URL,
-};
-
 // /v1/chat/completions 请求体：llamacpp 的思考档位按 thinking.js 写入（按请求覆盖 server 默认值）；
 // lmstudio 的兼容接口不认思考参数，走 default 分支不写任何字段。
 function buildOpenAIChatBody({ messages, stream, tools }, config) {
@@ -55,10 +45,6 @@ function buildOpenAIChatBody({ messages, stream, tools }, config) {
   if (tools) Object.assign(body, { tools, tool_choice: 'auto' });
   applyThinkingToOpenAICompatibleBody(body, config);
   return body;
-}
-
-function getBaseUrl(config) {
-  return (config.base_url || DEFAULT_BASE_URLS[config.provider] || '').replace(/\/+$/, '');
 }
 
 function apiError(message, status, code) {

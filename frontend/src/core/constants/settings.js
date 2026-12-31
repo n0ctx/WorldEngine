@@ -1,34 +1,7 @@
-import {
-  OLLAMA_DEFAULT_BASE_URL,
-  LMSTUDIO_DEFAULT_BASE_URL,
-  LLAMACPP_DEFAULT_BASE_URL,
-} from '../utils/constants.js';
+import { PROVIDERS, getProvider, isLocalProvider } from '../../../../shared/providers.mjs';
 import { getThinkingOptions } from '../../../../shared/thinking-levels.mjs';
 
-export const LLM_PROVIDERS = [
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'anthropic', label: 'Anthropic' },
-  { value: 'gemini', label: 'Google Gemini' },
-  { value: 'openrouter', label: 'OpenRouter' },
-  { value: 'deepseek', label: 'DeepSeek' },
-  { value: 'grok', label: 'Grok (xAI)' },
-  { value: 'siliconflow', label: 'SiliconFlow' },
-  { value: 'qwen', label: 'Qwen (阿里云百炼)' },
-  { value: 'xiaomi', label: 'Xiaomi (小米)' },
-  { value: 'xiaomi-coding', label: 'Xiaomi Coding Plan（国内）' },
-  { value: 'xiaomi-coding-sgp', label: 'Xiaomi Coding Plan（新加坡）' },
-  { value: 'xiaomi-coding-ams', label: 'Xiaomi Coding Plan（欧洲）' },
-  { value: 'glm', label: 'GLM (智谱)' },
-  { value: 'glm-coding', label: 'GLM Coding Plan (智谱)' },
-  { value: 'kimi', label: 'Kimi (月之暗面)' },
-  { value: 'kimi-coding', label: 'Kimi Coding Plan' },
-  { value: 'minimax', label: 'MiniMax' },
-  { value: 'minimax-coding', label: 'MiniMax Coding Plan（国内）' },
-  { value: 'minimax-coding-intl', label: 'MiniMax Coding Plan（国际）' },
-  { value: 'ollama', label: 'Ollama（本地）' },
-  { value: 'lmstudio', label: 'LM Studio（本地）' },
-  { value: 'llamacpp', label: 'llama.cpp（本地）' },
-];
+export const LLM_PROVIDERS = PROVIDERS.map(({ id, label }) => ({ value: id, label }));
 
 const XIAOMI_CODING_HINT = {
   summary: '小米 MiMo Token Plan 的 Key 以 tp- 开头，与按量付费的 Key 不通用。请选和订阅地区一致的服务商。',
@@ -44,20 +17,6 @@ const PROVIDER_HINTS = {
       { label: '打开 Kimi Code 控制台', url: 'https://www.kimi.com/code/console' },
       { label: '查看 Kimi 接入文档', url: 'https://www.kimi.com/code/docs/en/kimi-code/models.html' },
       { label: '打开 Kimi 登录页', url: 'https://www.kimi.com/code/en' },
-    ],
-  },
-  'minimax-coding': {
-    links: [
-      { label: '打开 M Plan 文档', url: 'https://platform.minimax.cn/docs/m-plan/intro' },
-      { label: '查看 Anthropic 兼容文档', url: 'https://platform.minimax.cn/docs/api-reference/text-anthropic-api' },
-      { label: '打开 MiniMax 控制台', url: 'https://platform.minimax.cn/' },
-    ],
-  },
-  'minimax-coding-intl': {
-    links: [
-      { label: '打开 M Plan 文档', url: 'https://platform.minimax.io/docs/m-plan/intro' },
-      { label: '查看 Anthropic 兼容文档', url: 'https://platform.minimax.io/docs/api-reference/text-anthropic-api' },
-      { label: '打开 MiniMax 控制台', url: 'https://platform.minimax.io/' },
     ],
   },
   'glm-coding': {
@@ -80,9 +39,21 @@ const PROVIDER_HINTS = {
     ],
   },
   'xiaomi-coding': XIAOMI_CODING_HINT,
-  'xiaomi-coding-sgp': XIAOMI_CODING_HINT,
-  'xiaomi-coding-ams': XIAOMI_CODING_HINT,
 };
+
+function getProviderHint(provider) {
+  const info = getProvider(provider);
+  if (!info) return null;
+  if (info.family !== 'minimax-coding') return PROVIDER_HINTS[info.family] ?? null;
+  const base = info.consoleUrl;
+  return {
+    links: [
+      { label: '打开 M Plan 文档', url: `${base}/docs/m-plan/intro` },
+      { label: '查看 Anthropic 兼容文档', url: `${base}/docs/api-reference/text-anthropic-api` },
+      { label: '打开 MiniMax 控制台', url: `${base}/` },
+    ],
+  };
+}
 
 export const NAV_KEY = {
   LLM: 'llm',
@@ -108,14 +79,9 @@ export const NAV_SECTIONS = [
   { key: NAV_KEY.ABOUT, label: '关于' },
 ];
 
-export const LOCAL_PROVIDERS = ['ollama', 'lmstudio', 'llamacpp'];
-
-// 只有本地服务要填接口地址；云端服务商的地址由后端按服务商决定
-export const DEFAULT_BASE_URLS = {
-  ollama: OLLAMA_DEFAULT_BASE_URL,
-  lmstudio: LMSTUDIO_DEFAULT_BASE_URL,
-  llamacpp: LLAMACPP_DEFAULT_BASE_URL,
-};
+const local = PROVIDERS.filter(({ id }) => isLocalProvider(id));
+export const LOCAL_PROVIDERS = local.map(({ id }) => id);
+export const DEFAULT_BASE_URLS = Object.fromEntries(local.map(({ id, baseUrl }) => [id, baseUrl]));
 
 export const SETTINGS_MODE = { CHAT: 'chat', WRITING: 'writing' };
 
@@ -123,7 +89,7 @@ export const DIARY_DATE_MODE = { VIRTUAL: 'virtual', REAL: 'real' };
 
 export function getProviderDisplaySettings(provider, model, onThinkingLevelChange) {
   const isLocal = provider && LOCAL_PROVIDERS.includes(provider);
-  const providerHint = provider ? (PROVIDER_HINTS[provider] || null) : null;
+  const providerHint = getProviderHint(provider);
   // 思考强度档位的单一来源见 shared/thinking-levels.mjs，后端按同一张表校验与拼请求体
   const thinkingOptions = onThinkingLevelChange ? getThinkingOptions(provider, model) : [];
 
