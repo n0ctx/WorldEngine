@@ -6,6 +6,7 @@
  */
 
 import db from '../index.js';
+import { REGEX_ORDER } from './regex-rules.js';
 
 // character_state_fields 比 world / persona 多一列 nearby_enabled，导出/导入列按 kind 区分
 const STATE_FIELD_EXPORT_COLUMNS_BASE = 'field_key, label, type, description, default_value, update_mode, enum_options, min_value, max_value, allow_empty, update_instruction, prefix, unit, table_columns, sort_order';
@@ -90,23 +91,6 @@ export function listCharactersForExport(worldId) {
   ).all(worldId);
 }
 
-export function listPersonasForExport(worldId) {
-  return db.prepare(
-    'SELECT id, name, description, system_prompt, profile_defaults_json, avatar_path, sort_order FROM personas WHERE world_id = ? ORDER BY sort_order ASC, created_at ASC, id ASC',
-  ).all(worldId);
-}
-
-/** 导出单个玩家卡用的行；personaId 为 null 时取该世界最早创建的 persona */
-export function getPersonaForExport(personaId, worldId = null) {
-  return db.prepare(`
-    SELECT id, name, description, system_prompt, profile_defaults_json, avatar_path
-    FROM personas
-    WHERE id = COALESCE(?, (
-      SELECT id FROM personas WHERE world_id = ? ORDER BY created_at ASC, id ASC LIMIT 1
-    ))
-  `).get(personaId, worldId);
-}
-
 export function listWorldIdsForExport() {
   return db.prepare('SELECT id FROM worlds ORDER BY created_at ASC, id ASC').all().map((r) => r.id);
 }
@@ -117,10 +101,13 @@ export function listGlobalCssSnippetsForExport(mode) {
   ).all(mode);
 }
 
-export function listGlobalRegexRulesForExport(mode) {
+export function listRegexRulesForExport(mode) {
+  const columns = 'name, pattern, replacement, flags, scope, mode, enabled, sort_order, created_at, COALESCE(sort_tie, rowid) AS sort_tie';
+  if (mode === undefined) {
+    return db.prepare(`SELECT world_id, ${columns} FROM regex_rules ${REGEX_ORDER}`).all();
+  }
   return db.prepare(
-    `SELECT name, pattern, replacement, scope, mode, enabled, sort_order
-     FROM regex_rules WHERE world_id IS NULL AND mode = ? ORDER BY sort_order ASC`,
+    `SELECT ${columns} FROM regex_rules WHERE world_id IS NULL AND mode = ? ${REGEX_ORDER}`,
   ).all(mode);
 }
 
@@ -201,8 +188,12 @@ export function replaceGlobalSettingsRows(mode, cssRows, regexRows) {
   insertRows('custom_css_snippets', [
     'id', 'name', 'content', 'enabled', 'mode', 'sort_order', 'created_at', 'updated_at',
   ], cssRows);
+  insertRegexRuleRows(regexRows);
+}
+
+export function insertRegexRuleRows(rows) {
   insertRows('regex_rules', [
-    'id', 'world_id', 'name', 'pattern', 'replacement', 'scope', 'mode', 'enabled', 'sort_order',
+    'id', 'world_id', 'name', 'pattern', 'replacement', 'flags', 'scope', 'mode', 'enabled', 'sort_order', 'sort_tie',
     'created_at', 'updated_at',
-  ], regexRows);
+  ], rows);
 }

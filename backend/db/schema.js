@@ -611,6 +611,8 @@ const MIGRATIONS = [
   migrateStateFieldIdentity,
   // 本轮掷骰的结果快照（JSON），跟随消息回退、分支和切换版本。
   (db) => addColumn(db, 'messages', 'dice_rolls', 'TEXT'),
+  // 导入时保留同序号、同毫秒的规则原先的执行次序；旧行沿用 rowid。
+  (db) => addColumn(db, 'regex_rules', 'sort_tie', 'INTEGER'),
 ];
 
 export function initSchema(db) {

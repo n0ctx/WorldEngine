@@ -24,6 +24,30 @@ test('GET /api/worlds/:worldId/persona 自动 ensure 并返回 active persona', 
   assert.equal(persona.world_id, world.id);
 });
 
+test('删除激活玩家后，列表、编辑、导出和新故事线一致选中最早的玩家，排序不改激活状态', async () => {
+  const { db } = ctx.sandbox;
+  const world = insertWorld(db);
+  const base = '/api/worlds/' + world.id;
+  const first = insertPersona(db, world.id, { id: 'z-first', name: '先插入', created_at: 100 });
+  const active = insertPersona(db, world.id, { id: 'a-first', name: '最早', created_at: 100 });
+  const removed = insertPersona(db, world.id, { name: '删除' });
+  db.prepare('UPDATE worlds SET active_persona_id = ? WHERE id = ?').run(removed.id, world.id);
+  db.prepare('UPDATE personas SET sort_order = 1 WHERE id = ?').run(active.id);
+  assert.ok((await ctx.request('/api/personas/' + removed.id, { method: 'DELETE' })).ok);
+  const get = async (path) => (await ctx.request(base + path)).json();
+  const list = await get('/personas');
+  const card = await get('/export');
+  const story = await (await ctx.request(base + '/writing-sessions', { method: 'POST' })).json();
+  assert.equal(list[0].id, first.id);
+  assert.deepEqual([
+    list.find((p) => p.is_active).name,
+    (await get('/persona')).name,
+    (await get('/persona/export')).persona.name,
+    card.personas.find((p) => p.is_active).name,
+    list.find((p) => p.id === story.persona_id)?.name,
+  ], Array(5).fill(active.name));
+});
+
 test('PATCH /api/worlds/:worldId/persona 修改 active persona 字段', async () => {
   const world = insertWorld(ctx.sandbox.db, { name: '路由-persona-update' });
   insertPersona(ctx.sandbox.db, world.id, { name: '原名' });

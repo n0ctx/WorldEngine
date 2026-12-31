@@ -8,14 +8,8 @@ import { reorderRows } from './_update-helpers.js';
  * 若 worlds.active_persona_id 为 NULL，则最早创建的 persona 视为 active。
  */
 export function getPersonasByWorldId(worldId) {
-  const world = db.prepare('SELECT active_persona_id FROM worlds WHERE id = ?').get(worldId);
-  if (!world) return [];
-
-  const personas = db.prepare('SELECT * FROM personas WHERE world_id = ? ORDER BY sort_order ASC, created_at ASC').all(worldId);
-  if (personas.length === 0) return personas;
-
-  // active_persona_id 为 NULL 时，最早创建的 persona 为 active
-  const activeId = world.active_persona_id ?? personas[0].id;
+  const activeId = getActivePersonaIdByWorldId(worldId);
+  const personas = db.prepare('SELECT * FROM personas WHERE world_id = ? ORDER BY sort_order ASC, created_at ASC, id ASC').all(worldId);
   return personas.map((p) => ({ ...p, is_active: p.id === activeId ? 1 : 0 }));
 }
 
@@ -25,15 +19,8 @@ export function getPersonasByWorldId(worldId) {
  * 若世界下无任何 persona，返回 undefined。
  */
 export function getPersonaByWorldId(worldId) {
-  const world = db.prepare('SELECT active_persona_id FROM worlds WHERE id = ?').get(worldId);
-  if (!world) return undefined;
-
-  if (world.active_persona_id) {
-    const p = db.prepare('SELECT * FROM personas WHERE id = ?').get(world.active_persona_id);
-    if (p) return p;
-  }
-  // fallback：最早创建的 persona
-  return db.prepare('SELECT * FROM personas WHERE world_id = ? ORDER BY created_at ASC LIMIT 1').get(worldId);
+  const id = getActivePersonaIdByWorldId(worldId);
+  return id ? getPersonaById(id) : undefined;
 }
 
 /**
@@ -42,12 +29,11 @@ export function getPersonaByWorldId(worldId) {
  * 世界无 persona 时返回 undefined（建默认 persona 的兜底逻辑留在 service 层）。
  */
 export function getActivePersonaIdByWorldId(worldId) {
-  const world = db.prepare('SELECT active_persona_id FROM worlds WHERE id = ?').get(worldId);
-  if (world?.active_persona_id) return world.active_persona_id;
-  const fallback = db.prepare(
-    'SELECT id FROM personas WHERE world_id = ? ORDER BY created_at ASC, id ASC LIMIT 1',
-  ).get(worldId);
-  return fallback?.id;
+  return db.prepare(`
+    SELECT p.id FROM personas p JOIN worlds w ON w.id = p.world_id
+    WHERE p.world_id = ?
+    ORDER BY p.id = w.active_persona_id DESC, p.created_at, p.id LIMIT 1
+  `).pluck().get(worldId);
 }
 
 /**

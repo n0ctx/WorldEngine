@@ -17,6 +17,7 @@
  */
 
 import db from '../index.js';
+import { getActivePersonaIdByWorldId } from './personas.js';
 
 /**
  * 获取世界级有效状态值（含会话运行时覆盖）
@@ -54,10 +55,7 @@ export function getSessionWorldStateValues(sessionId, worldId) {
 export function resolveSessionPersonaId(sessionId, worldId) {
   const sessionRow = sessionId ? db.prepare('SELECT persona_id FROM sessions WHERE id = ?').get(sessionId) : null;
   if (sessionRow?.persona_id) return sessionRow.persona_id;
-  const worldRow = db.prepare('SELECT active_persona_id FROM worlds WHERE id = ?').get(worldId);
-  return worldRow?.active_persona_id
-    ?? db.prepare('SELECT id FROM personas WHERE world_id = ? ORDER BY created_at ASC, id ASC LIMIT 1').get(worldId)?.id
-    ?? null;
+  return getActivePersonaIdByWorldId(worldId) ?? null;
 }
 
 /**

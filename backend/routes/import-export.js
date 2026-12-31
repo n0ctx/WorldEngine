@@ -153,7 +153,7 @@ router.post('/migration/import', (req, res) => {
     res.json(importMigration(req.body));
   } catch (err) {
     sendFailure(req, res, err, {
-      isBadRequest: (message) => message === '全量迁移文件格式不正确',
+      isBadRequest: includesAny('全量迁移文件格式不正确', '全局设置文件格式不正确', '全局设置模式与'),
       tag: 'IMPORT MIGRATION',
       failMessage: '导入失败',
     });

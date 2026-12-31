@@ -2,6 +2,9 @@ import crypto from 'node:crypto';
 import db from '../index.js';
 import { updateRowFields, reorderRows } from './_update-helpers.js';
 
+// 同一规则的迁移副本可能改为全局，和原规则连排序键都相同。先全局后世界，不依赖重导后的行号。
+export const REGEX_ORDER = 'ORDER BY sort_order, created_at, COALESCE(sort_tie, rowid), world_id IS NOT NULL, rowid';
+
 /**
  * 创建正则规则，sort_order 默认取当前 MAX+1
  */
@@ -67,7 +70,7 @@ export function listRegexRules({ scope, worldId, mode } = {}) {
     sql += ' WHERE ' + conditions.join(' AND ');
   }
 
-  sql += ' ORDER BY sort_order ASC, created_at ASC';
+  sql += ` ${REGEX_ORDER}`;
 
   return db.prepare(sql).all(...params);
 }
@@ -83,7 +86,7 @@ export function getEnabledRulesForRuntime(scope, worldId, mode = 'chat') {
       AND scope = ?
       AND (world_id IS NULL OR world_id = ?)
       AND (world_id IS NOT NULL OR mode = ?)
-    ORDER BY sort_order ASC, created_at ASC
+    ${REGEX_ORDER}
   `).all(scope, worldId ?? null, mode);
 }
 

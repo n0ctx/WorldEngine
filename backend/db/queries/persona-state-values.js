@@ -1,22 +1,9 @@
 import crypto from 'node:crypto';
 import db from '../index.js';
+import { getActivePersonaIdByWorldId as resolveActivePersonaId } from './personas.js';
 import { upsertStateValue } from './_state-values-base.js';
 
 // default_value_json / runtime_value_json 保持原始 JSON 字符串，调用方按字段 type 自行解析
-
-/**
- * 解析世界当前激活的 persona_id。
- * active_persona_id 为 NULL 时，回退到最早创建的 persona。
- */
-function resolveActivePersonaId(worldId) {
-  const world = db.prepare('SELECT active_persona_id FROM worlds WHERE id = ?').get(worldId);
-  if (!world) return null;
-  if (world.active_persona_id) return world.active_persona_id;
-  const persona = db.prepare(
-    'SELECT id FROM personas WHERE world_id = ? ORDER BY created_at ASC, id ASC LIMIT 1',
-  ).get(worldId);
-  return persona?.id ?? null;
-}
 
 /**
  * upsert 玩家状态值（直接指定 personaId，供创建流程使用）

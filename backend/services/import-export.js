@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { exportGlobalConfig } from './import-config-patch.js';
+import { exportGlobalSettings, exportMigrationRules, importWorldRules, replaceGlobalSettings } from './settings-transfer.js';
 import { readExportImage, runImport } from './import-export-storage.js';
 import {
   validateCharacterImportPayload,
@@ -10,12 +10,11 @@ import { exportPromptEntries, importPromptEntries } from './prompt-entry-transfe
 import { exportDice, importDice } from './dice-transfer.js';
 import { parseRow as parseStateFieldRow } from '../db/queries/_state-fields-base.js';
 import { getCharacterById } from '../db/queries/characters.js';
-import { getPersonaById, setActivePersona } from '../db/queries/personas.js';
+import { getPersonaById, getPersonaByWorldId, getPersonasByWorldId, setActivePersona } from '../db/queries/personas.js';
 import { getWorldById } from '../db/queries/worlds.js';
 import {
   getNextCharacterSortOrder,
   getNextPersonaSortOrder,
-  getPersonaForExport,
   getStateFieldKeySet,
   insertCharacterRows,
   insertPersonaRows,
@@ -23,13 +22,9 @@ import {
   insertStateValueRows,
   insertWorldRow,
   listCharactersForExport,
-  listGlobalCssSnippetsForExport,
-  listGlobalRegexRulesForExport,
-  listPersonasForExport,
   listStateFieldsForExport,
   listStateValuesForExport,
   listWorldIdsForExport,
-  replaceGlobalSettingsRows,
 } from '../db/queries/import-export.js';
 import { createLogger, formatMeta } from '../utils/logger.js';
 import { parseSamplingOverrides, pickSamplingOverrides } from '../utils/constants.js';
@@ -37,7 +32,6 @@ import {
   EXPORT_FORMAT_CHARACTER,
   EXPORT_FORMAT_PERSONA,
   EXPORT_FORMAT_WORLD,
-  EXPORT_FORMAT_GLOBAL_SETTINGS,
   EXPORT_FORMAT_MIGRATION,
 } from './import-export-constants.js';
 import { upgradeLegacyProfileDefaults } from '../utils/legacy-profile-keys.js';
@@ -82,7 +76,7 @@ function exportWorldCharacter(character) {
   };
 }
 
-function exportWorldPersona(persona, activePersonaId) {
+function exportWorldPersona(persona) {
   const { avatarBase64, avatarMime } = readExportImage(persona.avatar_path);
   return {
     name: persona.name,
@@ -91,7 +85,7 @@ function exportWorldPersona(persona, activePersonaId) {
     profile_defaults: parseProfileDefaults(persona.profile_defaults_json),
     avatar_path: persona.avatar_path ?? null,
     ...(avatarBase64 ? { avatar_base64: avatarBase64, avatar_mime: avatarMime } : {}),
-    is_active: persona.id === activePersonaId,
+    is_active: Boolean(persona.is_active),
     sort_order: persona.sort_order ?? 0,
     persona_state_values: listStateValuesForExport('persona', persona.id),
   };
@@ -305,11 +299,11 @@ function buildPersonaExportPayload(persona) {
 export function exportPersona(worldId) {
   const world = getWorldById(worldId);
   if (!world) throw new Error('世界不存在');
-  return buildPersonaExportPayload(getPersonaForExport(world.active_persona_id, worldId));
+  return buildPersonaExportPayload(getPersonaByWorldId(worldId));
 }
 
 export function exportPersonaById(personaId) {
-  return buildPersonaExportPayload(getPersonaForExport(personaId));
+  return buildPersonaExportPayload(getPersonaById(personaId));
 }
 
 // ─── 导入角色卡 ──────────────────────────────────────────────────────────────
@@ -403,9 +397,7 @@ export function exportWorld(worldId) {
 
   const personaStateFields = listStateFieldsForExport('persona', worldId).map(parseStateFieldRow);
 
-  const allPersonaRows = listPersonasForExport(worldId);
-  const resolvedActivePersonaId = world.active_persona_id ?? allPersonaRows[0]?.id ?? null;
-  const personas = allPersonaRows.map((p) => exportWorldPersona(p, resolvedActivePersonaId));
+  const personas = getPersonasByWorldId(worldId).map(exportWorldPersona);
 
   return {
     format: EXPORT_FORMAT_WORLD,
@@ -448,67 +440,7 @@ export function importWorld(data) {
 
 // ─── 导出全局设置 ─────────────────────────────────────────────────────────────
 
-export function exportGlobalSettings(mode = 'chat') {
-  const portableConfig = exportGlobalConfig(mode);
-
-  const cssSnippets = listGlobalCssSnippetsForExport(mode);
-  const regexRules = listGlobalRegexRulesForExport(mode);
-
-  return {
-    format: EXPORT_FORMAT_GLOBAL_SETTINGS,
-    mode,
-    exported_at: new Date().toISOString(),
-    custom_css_snippets: cssSnippets,
-    regex_rules: regexRules,
-    ...portableConfig,
-  };
-}
-
-function globalCssSnippetRows(data, mode, now) {
-  return (data.custom_css_snippets ?? []).map((snippet) => ({
-    id: crypto.randomUUID(),
-    name: snippet.name ?? '',
-    content: snippet.content ?? '',
-    enabled: snippet.enabled ? 1 : 0,
-    mode,
-    sort_order: snippet.sort_order ?? 0,
-    created_at: now,
-    updated_at: now,
-  }));
-}
-
-function globalRegexRuleRows(data, mode, now) {
-  const validScopes = new Set(['user_input', 'ai_output', 'display_only', 'prompt_only']);
-  return (data.regex_rules ?? [])
-    .filter((rule) => !rule.scope || validScopes.has(rule.scope))
-    .map((rule) => ({
-      id: crypto.randomUUID(),
-      name: rule.name ?? '',
-      pattern: rule.pattern ?? '',
-      replacement: rule.replacement ?? '',
-      scope: rule.scope ?? 'display_only',
-      mode,
-      enabled: rule.enabled ? 1 : 0,
-      sort_order: rule.sort_order ?? 0,
-      created_at: now,
-      updated_at: now,
-    }));
-}
-
-// ─── 导入全局设置 ─────────────────────────────────────────────────────────────
-
-function replaceGlobalSettings(data, { queueSettings }) {
-  if (!data || data.format !== EXPORT_FORMAT_GLOBAL_SETTINGS) {
-    throw new Error('全局设置文件格式不正确');
-  }
-
-  // 兼容旧格式（无 mode 字段）：默认按 chat 处理
-  const mode = data.mode === 'writing' ? 'writing' : 'chat';
-  const now = Date.now();
-  replaceGlobalSettingsRows(mode, globalCssSnippetRows(data, mode, now), globalRegexRuleRows(data, mode, now));
-  queueSettings(data, mode);
-  return { ok: true, mode };
-}
+export { exportGlobalSettings };
 
 export function importGlobalSettings(data) {
   const result = runImport((transaction) => replaceGlobalSettings(data, transaction));
@@ -525,14 +457,19 @@ export function importGlobalSettings(data) {
 
 export function exportMigration() {
   const worldIds = listWorldIdsForExport();
+  const { globals, worlds } = exportMigrationRules();
   return {
     format: EXPORT_FORMAT_MIGRATION,
     exported_at: new Date().toISOString(),
     global_settings: {
-      chat: exportGlobalSettings('chat'),
-      writing: exportGlobalSettings('writing'),
+      chat: exportGlobalSettings('chat', globals.chat),
+      writing: exportGlobalSettings('writing', globals.writing),
     },
-    worlds: worldIds.map((id) => exportWorld(id)),
+    // 仅迁移包携带本机的世界专属正则，普通分享卡不导出或启用这些规则。
+    worlds: worldIds.map((worldId) => ({
+      ...exportWorld(worldId),
+      regex_rules: worlds.get(worldId) ?? [],
+    })),
   };
 }
 
@@ -553,15 +490,16 @@ export function importMigration(data) {
   }
 
   const results = runImport((transaction) => {
-    const imported = { global_settings: {}, worlds: [] };
+    const global_settings = {};
     for (const section of settings) {
-      imported.global_settings[section.mode] = replaceGlobalSettings(section, transaction);
+      global_settings[section.mode] = replaceGlobalSettings(section, transaction);
     }
-    for (const worldData of (data.worlds ?? [])) {
+    const worlds = (data.worlds ?? []).map((worldData) => {
       const { id, name } = createImportedWorld(worldData, transaction);
-      imported.worlds.push({ id, name });
-    }
-    return imported;
+      return { id, name };
+    });
+    importWorldRules(data.worlds, worlds);
+    return { global_settings, worlds };
   });
 
   log.info(`migration.import  ${formatMeta({ worlds: results.worlds.length })}`);
