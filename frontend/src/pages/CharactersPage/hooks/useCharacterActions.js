@@ -5,15 +5,15 @@ import { saveItemOrder } from '../components/saveItemOrder.js';
 
 // ── 角色删除 / 排序 ─────────────────────────────────────────────────────────
 
-export function useCharacterActions(worldId, setCharacters) {
+export function useCharacterActions(worldId, setCharacters, setTimeline) {
   const [deletingChar, setDeletingChar] = useState(null);
 
   async function handleDeleteChar() {
     try {
       await deleteCharacter(deletingChar.id);
       setDeletingChar(null);
-      const chars = await getCharactersByWorld(worldId);
-      setCharacters(chars);
+      setCharacters((cards) => cards.filter((card) => card.id !== deletingChar.id));
+      setTimeline((items) => items.filter((item) => item.mode !== 'chat' || item.character_id !== deletingChar.id));
     } catch (err) {
       log.error('character.delete_failed', err, { toast: `删除失败：${err.message}` });
     }

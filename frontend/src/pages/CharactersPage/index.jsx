@@ -76,11 +76,11 @@ export default function CharactersPage() {
     handleStorylineClick, handleCreateStoryline, handleCharacterChat, handleCharacterNewChat, deletingStoryline, setDeletingStoryline, handleDeleteStoryline,
   } = useStorylineActions(worldId, navigate, setCurrentWritingSessionId, setTimeline);
 
-  const { deletingChar, setDeletingChar, handleDeleteChar, handleCharReorderEnd } = useCharacterActions(worldId, setCharacters);
+  const { deletingChar, setDeletingChar, handleDeleteChar, handleCharReorderEnd } = useCharacterActions(worldId, setCharacters, setTimeline);
 
   const {
     deletingPersona, setDeletingPersona, handleDeletePersona, handleActivatePersona, handlePersonaReorderEnd,
-  } = usePersonaActions({ worldId, setPersonas, setTimeline, setPersonaExpanded, setCurrentWritingSessionId });
+  } = usePersonaActions({ worldId, setPersonas, setTimeline, setPersonaExpanded, setCurrentWritingSessionId, loadData });
 
   if (loadError) {
     return (

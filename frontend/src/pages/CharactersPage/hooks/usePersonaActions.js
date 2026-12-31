@@ -1,20 +1,24 @@
 import { useState } from 'react';
-import { listPersonas, activatePersona, deletePersona, reorderPersonas } from '../../../core/api/personas';
+import { activatePersona, deletePersona, reorderPersonas } from '../../../core/api/personas';
 import { getWorldTimeline } from '../../../core/api/sessions';
 import { log } from '../../../core/utils/logger.js';
 import { saveItemOrder } from '../components/saveItemOrder.js';
 
 // ── 玩家卡删除 / 激活 / 排序 ─────────────────────────────────────────────────
 
-export function usePersonaActions({ worldId, setPersonas, setTimeline, setPersonaExpanded, setCurrentWritingSessionId }) {
+export function usePersonaActions({ worldId, setPersonas, setTimeline, setPersonaExpanded, setCurrentWritingSessionId, loadData }) {
   const [deletingPersona, setDeletingPersona] = useState(null);
 
   async function handleDeletePersona() {
     try {
       await deletePersona(deletingPersona.id);
       setDeletingPersona(null);
-      const ps = await listPersonas(worldId);
-      setPersonas(ps);
+      if (deletingPersona.is_active) {
+        setCurrentWritingSessionId(null);
+        setPersonaExpanded(false);
+      }
+      // 删除也可能切换当前玩家，同时刷新其故事线。重读失败由世界页提供重试，不重复删除。
+      await loadData();
     } catch (err) {
       log.error('character.delete_failed', err, { toast: `删除失败：${err.message}` });
       setDeletingPersona(null);

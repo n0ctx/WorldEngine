@@ -51,7 +51,7 @@ export function DeleteConfirmModals({
                   即将删除玩家卡 <span className="we-confirm-msg-name">「{deletingPersona.name || '（未命名玩家）'}」</span>。
                 </p>
                 <p className="we-confirm-msg-danger">
-                  此操作无法恢复。
+                  此操作将同时删除该玩家的所有写作故事线，且无法恢复。
                 </p>
               </>
             }

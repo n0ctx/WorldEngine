@@ -35,52 +35,52 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  useParams: () => mocks.useParams(),
+  useParams: mocks.useParams,
   useNavigate: () => mocks.navigate,
-  useLocation: () => mocks.useLocation(),
+  useLocation: mocks.useLocation,
 }));
 vi.mock('../../src/core/api/characters', () => ({
-  getCharactersByWorld: (...args) => mocks.getCharactersByWorld(...args),
-  deleteCharacter: (...args) => mocks.deleteCharacter(...args),
-  reorderCharacters: (...args) => mocks.reorderCharacters(...args),
+  getCharactersByWorld: mocks.getCharactersByWorld,
+  deleteCharacter: mocks.deleteCharacter,
+  reorderCharacters: mocks.reorderCharacters,
 }));
 vi.mock('../../src/core/api/worlds', () => ({
-  getWorld: (...args) => mocks.getWorld(...args),
-  updateWorld: (...args) => mocks.updateWorld(...args),
+  getWorld: mocks.getWorld,
+  updateWorld: mocks.updateWorld,
 }));
 vi.mock('../../src/core/api/import-export', () => ({
-  importCharacter: (...args) => mocks.importCharacter(...args),
-  importPersona: (...args) => mocks.importPersona(...args),
-  readJsonFile: (...args) => mocks.readJsonFile(...args),
+  importCharacter: mocks.importCharacter,
+  importPersona: mocks.importPersona,
+  readJsonFile: mocks.readJsonFile,
 }));
 vi.mock('../../src/core/api/character-state-fields', () => ({
-  listCharacterStateFields: (...args) => mocks.listCharacterStateFields(...args),
+  listCharacterStateFields: mocks.listCharacterStateFields,
 }));
 vi.mock('../../src/core/api/persona-state-fields', () => ({
-  listPersonaStateFields: (...args) => mocks.listPersonaStateFields(...args),
+  listPersonaStateFields: mocks.listPersonaStateFields,
 }));
 vi.mock('../../src/core/api/personas', () => ({
-  listPersonas: (...args) => mocks.listPersonas(...args),
-  activatePersona: (...args) => mocks.activatePersona(...args),
-  deletePersona: (...args) => mocks.deletePersona(...args),
-  createPersona: (...args) => mocks.createPersona(...args),
+  listPersonas: mocks.listPersonas,
+  activatePersona: mocks.activatePersona,
+  deletePersona: mocks.deletePersona,
+  createPersona: mocks.createPersona,
   reorderPersonas: vi.fn(),
 }));
 vi.mock('../../src/core/api/prompt-entries', () => ({
-  listWorldEntries: (...args) => mocks.listWorldEntries(...args),
+  listWorldEntries: mocks.listWorldEntries,
 }));
 vi.mock('../../src/core/api/world-state-fields', () => ({
-  listWorldStateFields: (...args) => mocks.listWorldStateFields(...args),
+  listWorldStateFields: mocks.listWorldStateFields,
 }));
 vi.mock('../../src/core/api/sessions', () => ({
-  getWorldTimeline: (...args) => mocks.getWorldTimeline(...args),
-  getSessions: (...args) => mocks.getSessions(...args),
-  createSession: (...args) => mocks.createSession(...args),
-  deleteSession: (...args) => mocks.deleteSession(...args),
+  getWorldTimeline: mocks.getWorldTimeline,
+  getSessions: mocks.getSessions,
+  createSession: mocks.createSession,
+  deleteSession: mocks.deleteSession,
 }));
 vi.mock('../../src/core/api/writing-sessions', () => ({
-  createWritingSession: (...args) => mocks.createWritingSession(...args),
-  deleteWritingSession: (...args) => mocks.deleteWritingSession(...args),
+  createWritingSession: mocks.createWritingSession,
+  deleteWritingSession: mocks.deleteWritingSession,
 }));
 vi.mock('../../src/core/state/index', () => ({
   default: (selector) => selector({
@@ -94,7 +94,7 @@ vi.mock('../../src/core/utils/logger.js', () => ({
     debug: vi.fn(),
     info: vi.fn(),
     warn: vi.fn(),
-    error: (...args) => mocks.logError(...args),
+    error: mocks.logError,
   },
 }));
 vi.mock('../../src/components', () => ({
@@ -194,14 +194,45 @@ describe('CharactersPage', () => {
     expect(await screen.findByText(/还没有故事线/)).toBeInTheDocument();
   });
 
+  async function confirmCharacterDeletion() {
+    fireEvent.click(await screen.findByLabelText('删除角色'));
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+  }
+
   it('删除角色时弹确认框并调用删除', async () => {
     render(<CharactersPage />);
-
-    await screen.findAllByText('阿塔');
-    fireEvent.click(screen.getByLabelText('删除角色'));
-    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
-
+    await confirmCharacterDeletion();
     await waitFor(() => expect(mocks.deleteCharacter).toHaveBeenCalledWith('char-1'));
+  });
+
+  it('删除角色后移除已级联删除的对话，保留写作故事线', async () => {
+    mocks.getWorld.mockResolvedValue({ id: 'world-1', onboarding_dismissed: 1 });
+    mocks.getWorldTimeline.mockResolvedValue([
+      { id: 'c', title: '待删除对话', mode: 'chat', character_id: 'char-1' },
+      { id: 'w', title: '保留的写作', mode: 'writing' },
+    ]);
+    render(<CharactersPage />);
+    await screen.findByText('待删除对话');
+    await confirmCharacterDeletion();
+    await waitFor(() => expect(screen.queryByText('待删除对话')).not.toBeInTheDocument());
+    expect(await screen.findByText('保留的写作')).toBeInTheDocument();
+  });
+
+  it('删除当前玩家后换到接任玩家的写作故事线，不再显示被删除的正文', async () => {
+    mocks.listPersonas.mockResolvedValueOnce([
+      { id: 'p1', name: '原玩家', is_active: 1 }, { id: 'p2', name: '接任者', is_active: 0 },
+    ]).mockResolvedValue([{ id: 'p2', name: '接任者', is_active: 1 }]);
+    mocks.getWorldTimeline.mockResolvedValueOnce([{ id: 'w1', mode: 'writing', title: '旧玩家正文' }])
+      .mockResolvedValue([{ id: 'w2', mode: 'writing', title: '接任者正文' }]);
+    render(<CharactersPage />);
+    await screen.findByText('旧玩家正文');
+    fireEvent.click(screen.getByText('切换'));
+    fireEvent.click(screen.getAllByLabelText('删除玩家卡')[0]);
+    expect(screen.getByText(/同时删除该玩家的所有写作故事线/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+    expect(await screen.findByText('接任者正文')).toBeInTheDocument();
+    expect(screen.queryByText('旧玩家正文')).not.toBeInTheDocument();
+    expect(mocks.setCurrentWritingSessionId).toHaveBeenCalledWith(null);
   });
 
   it('导入角色卡时读取文件并刷新列表', async () => {
