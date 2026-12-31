@@ -78,11 +78,12 @@ export function oddsWarnings(die) {
   const unreachable = die.bands.filter((band) => bandPoints(band, faces) === 0).map(pointsOf);
   const first = die.bands[0];
   const points = first ? bandPoints(first, faces) : 0;
-  const share = points / faces < 0.6005 ? '超过 60%' : formatChance(points / faces);
   const heavy = die.bands.length > 1 && points * 5 > faces * 3;
+  // 用原始点数判断，哪怕显示精度只能给出 60%，也让回执说清实际占比。
+  const share = formatChance(points / faces);
   return [
     unreachable.length > 0 && `骰子「${die.name}」按初始值只有 ${faces} 面，掷不到 ${unreachable.join('、')}`,
-    heavy && `骰子「${die.name}」的 ${pointsOf(first)} 占 ${share}，若是失败档，玩家会不敢掷`,
+    heavy && `骰子「${die.name}」的 ${pointsOf(first)} 占 ${share}（${points}/${faces}），若是失败档，玩家会不敢掷`,
   ].filter(Boolean).map((text) => `${text} → 用 update 改 bands 的分界（旧档写 null），或提高玩家卡的初始值`);
 }
 

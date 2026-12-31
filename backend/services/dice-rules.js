@@ -2,7 +2,7 @@
 
 import { isFaceNumber, MAX_FACES, MIN_FACES, overlapsPrevious } from '../../shared/dice.mjs';
 
-export { MAX_FACES, MIN_FACES };
+export { MAX_FACES };
 const MAX_NAME_LENGTH = 200;
 const MAX_PROMPT_LENGTH = 100_000;
 const TRIGGER_MODES = ['auto', 'manual'];

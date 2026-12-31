@@ -95,7 +95,8 @@ test('机制检查按实际点数判断小概率、空档和超过六成的首�
     die('偏重', { '1-6001': '失败', '6002+': '成功' }), die('边界', { '1-6000': '失败', '6001+': '成功' }));
   assert.match(receipt, /「稀有」按初始值只有 10000 面，掷不到 10001\+/);
   assert.match(receipt, /1 不到 0\.1%/);
-  assert.match(receipt, /「偏重」的 1-6001 占/);
+  assert.match(receipt, /未命中 超过 99\.9%/);
+  assert.match(receipt, /「偏重」的 1-6001 占 60%（6001\/10000）/);
   assert.doesNotMatch(receipt, /「边界」的 1-6000 占/);
 });
 
