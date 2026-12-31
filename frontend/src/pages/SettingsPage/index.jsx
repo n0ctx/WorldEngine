@@ -19,7 +19,7 @@ import MotionPackPicker from '../../components/settings/MotionPackPicker.jsx';
 import { NAV_SECTIONS, NAV_KEY, SETTINGS_MODE } from '../../core/constants/settings';
 import { useMotion } from '../../core/hooks/useMotion.js';
 import BounceRail from '../../components/motion/BounceRail.jsx';
-import { IconButton, ListItem, SectionTitle } from '../../components/index.js';
+import { EmptyState, IconButton, ListItem, SectionTitle } from '../../components/index.js';
 
 const SETTINGS_MODE_STORAGE_KEY = 'we:settings:mode';
 
@@ -42,7 +42,7 @@ export default function SettingsPage() {
     setSettingsModeState(mode);
     try { globalThis.localStorage?.setItem(SETTINGS_MODE_STORAGE_KEY, mode); } catch { /* ignore */ }
   };
-  const { loading, llmProps, promptProps, diaryProps, onImportSuccess } = useSettingsConfig(settingsMode);
+  const { loading, loadError, retryLoad, llmProps, promptProps, diaryProps, onImportSuccess } = useSettingsConfig(settingsMode);
   const panelRef = useRef(null);
   const navItemsRef = useRef(null);
   const mouseDownOutsidePanel = useRef(false);
@@ -86,21 +86,28 @@ export default function SettingsPage() {
     : {};
 
   if (loading) {
+    const status = loadError ? (
+      <div className="we-settings-loading" role="alert">
+        <EmptyState title="设置加载失败" hint={loadError}
+          primaryAction={{ label: '重试', onClick: retryLoad }}
+          secondaryAction={{ label: '关闭', onClick: handleClose }} />
+      </div>
+    ) : (
+      <div className="we-settings-loading" role="status" aria-label="设置加载中">
+        <div className="we-settings-loading-scrim" aria-hidden="true" />
+      </div>
+    );
     return isOverlay ? (
       <div className="we-settings-overlay" {...overlayHandlers}>
         <div className="we-settings-panel-wrap">
           <motion.div ref={panelRef} className="we-settings-panel we-settings-panel-overlay" {...panelMotion} {...dialogProps}>
-            <div className="we-settings-loading" role="status" aria-label="设置加载中">
-              <div className="we-settings-loading-scrim" aria-hidden="true" />
-            </div>
+            {status}
           </motion.div>
         </div>
       </div>
     ) : (
       <div className="we-edit-canvas we-settings-canvas-loading">
-        <div className="we-settings-loading" role="status" aria-label="设置加载中">
-          <div className="we-settings-loading-scrim" aria-hidden="true" />
-        </div>
+        {status}
       </div>
     );
   }
@@ -215,7 +222,7 @@ export default function SettingsPage() {
               <div className="we-settings-section">
                 <SectionTitle level="section" rule="under" as="h2">自定义 CSS</SectionTitle>
                 <p className="we-edit-hint we-edit-hint-settings">开关和排序即时生效；片段内容在编辑弹窗里点「保存」后生效。</p>
-                <CustomCssManager settingsMode={settingsMode} />
+                <CustomCssManager key={settingsMode} settingsMode={settingsMode} />
               </div>
             )}
             {activeSection === NAV_KEY.THEME && (
@@ -230,7 +237,7 @@ export default function SettingsPage() {
               <div className="we-settings-section">
                 <SectionTitle level="section" rule="under" as="h2">正则规则</SectionTitle>
                 <p className="we-edit-hint we-edit-hint-settings">开关和排序即时生效；规则内容在编辑弹窗里点「保存」后生效。</p>
-                <RegexRulesManager settingsMode={settingsMode} />
+                <RegexRulesManager key={settingsMode} settingsMode={settingsMode} />
               </div>
             )}
             {activeSection === NAV_KEY.IMPORT_EXPORT && (

@@ -1,12 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import { useSettingsList } from './useSettingsList.js';
 import { IconPencil } from '../ui/icons.jsx';
 import { AnimatePresence } from 'framer-motion';
 import { Button, Card, EmptyState, IconButton, Input, SectionTitle, Skeleton, SortableList, Textarea, ToggleSwitch } from '../index.js';
 import {
   listSnippets, createSnippet, updateSnippet, deleteSnippet,
-  reorderSnippets, refreshCustomCss,
+  reorderSnippets,
 } from '../../core/api/custom-css-snippets';
-import { useAppModeStore } from '../../core/state/appMode';
 import DeleteButton from '../motion/DeleteButton.jsx';
 import Dialog from '../ui/Dialog';
 import DragHandle from '../ui/DragHandle.jsx';
@@ -32,37 +32,10 @@ const CSS_REFERENCE_EXAMPLE = `/* ✅ 推荐：改变量协调换肤 */
 .we-book-spine { ... }`;
 
 export default function CustomCssManager({ settingsMode = SETTINGS_MODE.CHAT }) {
-  const [snippets, setSnippets] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [showEditor, setShowEditor] = useState(false);
   const [editingSnippet, setEditingSnippet] = useState(null);
-  const appMode = useAppModeStore((s) => s.appMode);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setSnippets(await listSnippets({ mode: settingsMode }));
-    } finally {
-      setLoading(false);
-    }
-  }, [settingsMode]);
-
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      void load();
-    }, 0);
-    return () => clearTimeout(timeoutId);
-  }, [load]);
-
-  // 写卡助手在 apply_css_snippet 成功后会派发 we:css-updated，主界面随之 reload
-  useEffect(() => {
-    const onUpdated = () => {
-      void load();
-      void refreshCustomCss(appMode);
-    };
-    window.addEventListener('we:css-updated', onUpdated);
-    return () => window.removeEventListener('we:css-updated', onUpdated);
-  }, [load, appMode]);
+  const read = useCallback(() => listSnippets({ mode: settingsMode }), [settingsMode]);
+  const { data: snippets, setData: setSnippets, loading, notifySaved } = useSettingsList('we:css-updated', read, []);
 
   async function handleSave(data) {
     if (editingSnippet) {
@@ -70,26 +43,23 @@ export default function CustomCssManager({ settingsMode = SETTINGS_MODE.CHAT }) 
     } else {
       await createSnippet({ ...data, mode: settingsMode });
     }
-    await load();
-    await refreshCustomCss(appMode);
+    notifySaved();
   }
 
   async function handleToggle(snippet) {
     await updateSnippet(snippet.id, { enabled: snippet.enabled ? 0 : 1 });
-    await load();
-    await refreshCustomCss(appMode);
+    notifySaved();
   }
 
   async function handleDelete(id) {
     await deleteSnippet(id);
-    await load();
-    await refreshCustomCss(appMode);
+    notifySaved();
   }
 
   async function handleReorderEnd(finalItems) {
     const items = finalItems.map((s, i) => ({ id: s.id, sort_order: i }));
     await reorderSnippets(items);
-    await refreshCustomCss(appMode);
+    notifySaved();
   }
 
   return (

@@ -63,7 +63,6 @@
       "tokens": 41,
       "locations": [
         "frontend/src/components/rules/StateFieldList.jsx:41-46",
-        "frontend/src/components/settings/CustomCssManager.jsx:50-55",
         "frontend/src/components/settings/ThemeManager.jsx:28-33"
       ]
     }

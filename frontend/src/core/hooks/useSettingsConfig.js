@@ -27,7 +27,7 @@ export function useSettingsConfig(settingsMode) {
     applyPromptConfig(config);
     applyDiaryConfig(config);
   }, [applyAdditionalModelConfig, applyDiaryConfig, applyDisplayConfig, applyPrimaryModelConfig, applyPromptConfig]);
-  const loading = useSettingsConfigLoader(suppressNextReloadRef, applyConfig);
+  const loadState = useSettingsConfigLoader(suppressNextReloadRef, applyConfig);
 
   async function handleImportSuccess() {
     const importedConfig = await getConfig();
@@ -35,7 +35,7 @@ export function useSettingsConfig(settingsMode) {
   }
 
   return {
-    loading,
+    ...loadState,
     llmProps: { ...primaryModelConfig.modelProps, ...additionalModelConfig.modelProps, ...displayConfig.displayProps },
     promptProps: promptConfig.promptProps,
     onImportSuccess: handleImportSuccess,

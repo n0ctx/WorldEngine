@@ -418,6 +418,7 @@
 }
 
 .we-settings-loading {
+  flex: 1;
   min-height: 240px;
   display: flex;
   align-items: center;

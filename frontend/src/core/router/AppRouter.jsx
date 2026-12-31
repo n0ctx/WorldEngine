@@ -78,7 +78,6 @@ export default function AppRouter() {
       setWritingDanmakuSpeed(c.writing?.danmaku?.speed ?? 'normal');
       setMotionPack(c.ui?.motion);
       applyVisualTheme(c.ui?.theme);
-      return refreshCustomCss('chat');
     }).catch(() => {});
   }, [setAutoCollapseThinking, setShowThinking, setShowTokenUsage, setDanmakuSpeed, setWritingShowThinking, setWritingAutoCollapseThinking, setWritingShowTokenUsage, setWritingDanmakuSpeed]);
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 import { createTestSandbox, freshImport, resetMockEnv } from '../helpers/test-env.js';
-import { insertCharacter, insertWorld } from '../helpers/fixtures.js';
+import { insertCharacter, insertRegexRule, insertWorld } from '../helpers/fixtures.js';
 
 const RUN_E2E = process.env.WE_E2E === '1';
 const sandbox = createTestSandbox('playwright-writing-suite', {
@@ -17,6 +17,12 @@ sandbox.setEnv();
 let backendServer;
 let frontendServer;
 let frontendBaseUrl;
+let browser;
+
+async function newPage() {
+  browser ??= await chromium.launch();
+  return browser.newPage();
+}
 
 async function getFreePort() {
   const server = createServer();
@@ -74,6 +80,7 @@ async function ensureFrontendServer(backendPort) {
 
 after(async () => {
   resetMockEnv();
+  await browser?.close();
   if (frontendServer) await frontendServer.close();
   if (backendServer) {
     await new Promise((resolve, reject) => {
@@ -99,8 +106,7 @@ test('Playwright: 写作页可以 generate 后 continue，消息与流式结果�
   const world = insertWorld(sandbox.db, { name: '写作浏览器世界' });
   insertCharacter(sandbox.db, world.id, { name: '银雀' });
 
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
+  const page = await newPage();
   try {
     await page.goto(`${frontendUrl}/worlds/${world.id}/writing`);
     await page.waitForTimeout(1000);
@@ -133,6 +139,54 @@ test('Playwright: 写作页可以 generate 后 continue，消息与流式结果�
     assert.equal(rows[0].content, '写作测试消息');
     assert.equal(rows[1].content, '首段内容\n\n续写片段');
   } finally {
-    await browser.close();
+    await page.close();
+  }
+});
+
+test('Playwright: 迟到的启动配置和对话设置不能改变写作中的样式与发送规则', {
+  timeout: 30000,
+  skip: !RUN_E2E,
+}, async () => {
+  resetMockEnv();
+  process.env.MOCK_LLM_STREAM_QUEUE = JSON.stringify(['回应']);
+  const backend = await ensureBackendServer();
+  const frontendUrl = await ensureFrontendServer(backend.address().port);
+  const world = insertWorld(sandbox.db, { name: '样式与规则' });
+  const page = await newPage();
+  page.setDefaultTimeout(8000);
+  try {
+    for (const mode of ['chat', 'writing']) {
+      insertRegexRule(sandbox.db, { mode, name: mode + '-rule', scope: 'user_input', pattern: '原文', replacement: mode });
+      const response = await page.request.post(frontendUrl + '/api/custom-css-snippets', {
+        data: { mode, name: mode + '-style', content: `:root { --test-mode: ${mode}; }` },
+      });
+      assert.ok(response.ok());
+    }
+
+    let releaseConfig;
+    const gate = new Promise((resolve) => { releaseConfig = resolve; });
+    await page.route('**/api/config', async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await page.goto(`${frontendUrl}/worlds/${world.id}/writing`);
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--test-mode').trim() === 'writing');
+    releaseConfig();
+    await page.waitForLoadState('networkidle');
+    const style = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--test-mode').trim());
+
+    await page.getByLabel('打开设置').click();
+    await page.getByText('正则规则', { exact: true }).first().click();
+    await page.getByText('chat-rule', { exact: true }).waitFor();
+    await page.waitForLoadState('networkidle');
+    await page.keyboard.press('Escape');
+    await page.getByPlaceholder('发送消息… (Shift+Enter 换行，/ 调出命令)').fill('原文');
+    const send = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/generate'));
+    await page.getByTitle('发送 (Enter)').click();
+    const { content } = (await send).postDataJSON();
+    await page.getByText('回应', { exact: true }).waitFor();
+    assert.deepEqual({ style, content }, { style: 'writing', content: 'writing' });
+  } finally {
+    await page.close();
   }
 });

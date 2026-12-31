@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { getConfig, updateConfig } from '../api/config.js';
 import { log } from '../utils/logger.js';
 
@@ -21,12 +21,23 @@ export function useSettingsConfigWriter(suppressNextReloadRef) {
 export function useSettingsConfigLoader(suppressNextReloadRef, onConfigLoaded) {
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
+  const [loadError, setLoadError] = useState('');
+  const reportError = useEffectEvent((error) => {
+    if (loading) setLoadError(error.message || '请检查服务是否可用');
+    else log.error('settings.reload_failed', error, { toast: '设置未能刷新，仍显示上次加载的内容。' });
+  });
 
   useEffect(() => {
+    let current = true;
     getConfig().then((loadedConfig) => {
+      if (!current) return;
       onConfigLoaded(loadedConfig);
+      setLoadError('');
       setLoading(false);
+    }).catch((error) => {
+      if (current) reportError(error);
     });
+    return () => { current = false; };
   }, [reloadKey, onConfigLoaded]);
 
   useEffect(() => {
@@ -41,5 +52,10 @@ export function useSettingsConfigLoader(suppressNextReloadRef, onConfigLoaded) {
     return () => window.removeEventListener('we:global-config-updated', handleConfigUpdated);
   }, [suppressNextReloadRef]);
 
-  return loading;
+  function retryLoad() {
+    setLoadError('');
+    setReloadKey((key) => key + 1);
+  }
+
+  return { loading, loadError, retryLoad };
 }

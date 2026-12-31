@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
+import { useSettingsList } from './useSettingsList.js';
 import { AnimatePresence } from 'framer-motion';
 import { IconPencil } from '../ui/icons.jsx';
 import { Button, Card, EmptyState, IconButton, SectionTitle, Skeleton, SortableList, ToggleSwitch } from '../index.js';
@@ -11,7 +12,6 @@ import {
 } from '../../core/api/regex-rules.js';
 import { getWorlds } from '../../core/api/worlds.js';
 import DragHandle from '../ui/DragHandle.jsx';
-import { invalidateCache, loadRules } from '../../core/utils/regex-runner.js';
 import RegexRuleEditor from './RegexRuleEditor.jsx';
 import DeleteButton from '../motion/DeleteButton.jsx';
 import { SETTINGS_MODE } from '../../core/constants/settings';
@@ -23,36 +23,10 @@ import {
 } from '../../../../shared/regex-scopes.mjs';
 
 export default function RegexRulesManager({ settingsMode = SETTINGS_MODE.CHAT }) {
-  const [rules, setRules] = useState([]);
-  const [worlds, setWorlds] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingRule, setEditingRule] = useState(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      const [r, w] = await Promise.all([listRegexRules({ mode: settingsMode }), getWorlds()]);
-      setRules(r);
-      setWorlds(w);
-      invalidateCache();
-      await loadRules(settingsMode);
-    } catch (e) {
-      log.error('regex.rules.load_failed', e, { toast: e.message || '加载规则失败' });
-    }
-  }, [settingsMode]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- settings mode changes should show reload state immediately.
-    setLoading(true);
-    refresh().finally(() => setLoading(false));
-  }, [refresh]);
-
-  // 写卡助手在 apply_regex_rule 成功后会派发 we:regex-updated，主界面随之 reload
-  useEffect(() => {
-    const onUpdated = () => { void refresh(); };
-    window.addEventListener('we:regex-updated', onUpdated);
-    return () => window.removeEventListener('we:regex-updated', onUpdated);
-  }, [refresh]);
+  const read = useCallback(() => Promise.all([listRegexRules({ mode: settingsMode }), getWorlds()]), [settingsMode]);
+  const { data: [rules, worlds], setData, loading, notifySaved } = useSettingsList('we:regex-updated', read, [[], []]);
 
   function openCreate() { setEditingRule(null); setEditorOpen(true); }
   function openEdit(rule) { setEditingRule(rule); setEditorOpen(true); }
@@ -64,13 +38,13 @@ export default function RegexRulesManager({ settingsMode = SETTINGS_MODE.CHAT })
       await createRegexRule(form);
     }
     setEditorOpen(false);
-    await refresh();
+    notifySaved();
   }
 
   async function handleDelete(rule) {
     try {
       await deleteRegexRule(rule.id);
-      await refresh();
+      notifySaved();
     } catch (e) {
       log.error('regex.rules.delete_failed', e, { toast: '删除失败：' + (e?.message || '未知错误') });
     }
@@ -78,20 +52,20 @@ export default function RegexRulesManager({ settingsMode = SETTINGS_MODE.CHAT })
 
   async function handleToggleEnabled(rule) {
     await updateRegexRule(rule.id, { enabled: rule.enabled ? 0 : 1 });
-    await refresh();
+    notifySaved();
   }
 
   function handleReorderForScope(scope, newScopeItems) {
-    setRules(prev =>
-      SCOPE_ORDER.flatMap(s => s === scope ? newScopeItems : prev.filter(r => r.scope === s))
-    );
+    setData(([prev, names]) => [
+      SCOPE_ORDER.flatMap(s => s === scope ? newScopeItems : prev.filter(r => r.scope === s)),
+      names,
+    ]);
   }
 
   async function handleReorderEndForScope(scope, finalItems) {
     const items = finalItems.map((r, i) => ({ id: r.id, sort_order: i }));
     await reorderRegexRules(items);
-    invalidateCache();
-    await loadRules(settingsMode);
+    notifySaved();
   }
 
   function getWorldName(worldId) {
