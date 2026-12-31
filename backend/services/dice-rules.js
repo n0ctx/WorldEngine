@@ -1,8 +1,8 @@
 /** 骰子配置的校验与归一：接口写入和世界卡导入共用同一套规则。 */
 
-export const MIN_FACES = 2;
-// crypto.randomInt 单次取值范围的上限（2^48 - 1）
-export const MAX_FACES = 281_474_976_710_655;
+import { isFaceNumber, MAX_FACES, MIN_FACES, overlapsPrevious } from '../../shared/dice.mjs';
+
+export { MAX_FACES, MIN_FACES };
 const MAX_NAME_LENGTH = 200;
 const MAX_PROMPT_LENGTH = 100_000;
 const TRIGGER_MODES = ['auto', 'manual'];
@@ -10,10 +10,6 @@ const FACE_SOURCES = ['fixed', 'persona_state'];
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
-}
-
-function isFaceNumber(value, min) {
-  return Number.isSafeInteger(value) && value >= min && value <= MAX_FACES;
 }
 
 /** 区间按起点排序；允许空档（掷到就不注入），不允许重叠。max 为 null 表示「以上」。 */
@@ -29,7 +25,7 @@ function normalizeBands(bands) {
   }).sort((a, b) => a.min - b.min);
   for (let i = 1; i < normalized.length; i++) {
     const previous = normalized[i - 1];
-    assert(previous.max !== null && previous.max < normalized[i].min, `点数区间重叠：${normalized[i].min}`);
+    assert(!overlapsPrevious(previous, normalized[i]), `点数区间重叠：${normalized[i].min}`);
   }
   return normalized;
 }

@@ -2,8 +2,10 @@
 
 import { applyTemplateVars } from '../utils/template-vars.js';
 
-export const MIN_FACES = 2;
-export const MAX_FACES = 281_474_976_710_655;
+import { hitBand, isFaceNumber, overlapsPrevious } from '../../../../shared/dice.mjs';
+
+export { bandChance, facesFromDefault, findGaps, formatChance, hitBand, MAX_FACES, MIN_FACES } from '../../../../shared/dice.mjs';
+
 /** 面数不超过它时，可以一键展开成每个点数一行 */
 export const EXPAND_LIMIT = 20;
 /** 启用的骰子最多可能注入的字数超过它时提醒 */
@@ -16,7 +18,7 @@ export function parseFaceNumber(text, min = 1) {
   const trimmed = String(text ?? '').trim();
   if (!trimmed) return null;
   const value = INTEGER.test(trimmed) ? Number(trimmed) : NaN;
-  return value >= min && value <= MAX_FACES ? value : NaN;
+  return isFaceNumber(value, min) ? value : NaN;
 }
 
 function rowError(min, max) {
@@ -39,7 +41,7 @@ export function parseBands(rows) {
   const sorted = parsed.filter((band) => !band.error).sort((a, b) => a.min - b.min);
   sorted.forEach((band, i) => {
     const previous = sorted[i - 1];
-    if (previous && (previous.max === null || previous.max >= band.min)) {
+    if (previous && overlapsPrevious(previous, band)) {
       band.error = `与 ${formatBand(previous)} 重叠`;
     }
   });
@@ -60,55 +62,16 @@ export function fillPrompt(prompt, { value, faces, userName }) {
     .replaceAll('{{点数}}', String(value)).replaceAll('{{面数}}', String(faces));
 }
 
-/** 在给定面数下掷中该区间的概率（0–1） */
-export function bandChance({ min, max }, faces) {
-  if (!faces || min > faces) return 0;
-  return (Math.min(max ?? faces, faces) - min + 1) / faces;
-}
-
-export function formatChance(chance) {
-  if (chance === 0) return '掷不到';
-  const percent = chance * 100;
-  if (percent < 0.1) return '不到 0.1%';
-  return `${Number(percent.toFixed(1))}%`;
-}
-
-/** 没有任何区间覆盖的点数段；bands 须已排序 */
-export function findGaps(bands, faces) {
-  const gaps = [];
-  let next = 1;
-  for (const band of bands) {
-    if (band.min > faces) break;
-    if (band.min > next) gaps.push({ min: next, max: band.min - 1 });
-    next = band.max === null ? Infinity : band.max + 1;
-  }
-  if (next <= faces) gaps.push({ min: next, max: faces });
-  return gaps;
-}
-
 /** 每个点数一行，已有区间的提示词按点数带过去。超出当前面数的部分原样留下：面数跟随状态时，以后还掷得到 */
 export function expandBands(bands, faces) {
   const beyond = bands.filter((band) => band.max === null || band.max > faces)
     .map(({ min, max, prompt }) => ({ min: String(Math.max(min, faces + 1)), max: max === null ? '' : String(max), prompt }));
   const points = Array.from({ length: faces }, (_, i) => {
     const point = i + 1;
-    const band = bands.find((item) => point >= item.min && (item.max === null || point <= item.max));
+    const band = hitBand(bands, point);
     return { min: String(point), max: String(point), prompt: band?.prompt ?? '' };
   });
   return [...points, ...beyond];
-}
-
-/** 状态字段的初始值换成面数；取不到可用的数时返回 null */
-export function facesFromDefault(json) {
-  let value;
-  try {
-    value = JSON.parse(json ?? 'null');
-  } catch {
-    return null;
-  }
-  if (typeof value === 'string' && value.trim()) value = Number(value);
-  const faces = typeof value === 'number' ? Math.min(Math.floor(value), MAX_FACES) : NaN;
-  return faces >= MIN_FACES ? faces : null;
 }
 
 /** 启用的骰子在最坏情况下一轮会注入多少字 */

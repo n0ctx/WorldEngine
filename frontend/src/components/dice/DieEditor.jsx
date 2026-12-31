@@ -4,7 +4,7 @@ import Dialog from '../ui/Dialog.jsx';
 import FormGroup from '../ui/FormGroup.jsx';
 import { IconTrash } from '../ui/icons.jsx';
 import {
-  EXPAND_LIMIT, MAX_FACES, MIN_FACES, bandChance, expandBands, facesFromDefault, findGaps, formatBand, formatChance, parseBands, parseFaceNumber,
+  EXPAND_LIMIT, MAX_FACES, MIN_FACES, bandChance, expandBands, facesFromDefault, findGaps, formatBand, formatChance, hitBand, parseBands, parseFaceNumber,
 } from '../../core/dice/diceRules.js';
 import RollingDie from './RollingDie.jsx';
 
@@ -33,7 +33,7 @@ function BandRow({ row, error, chance, onChange, onRemove }) {
 function TryRoll({ faces, bands }) {
   const [roll, setRoll] = useState(null);
   const current = roll?.faces === faces ? roll : null;
-  const hit = current && bands.find((band) => current.value >= band.min && (band.max === null || current.value <= band.max));
+  const hit = current && hitBand(bands, current.value);
   return (
     <div className="we-die-try">
       <Button type="button" variant="secondary" size="sm" disabled={!faces}

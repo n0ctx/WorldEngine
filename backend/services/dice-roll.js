@@ -8,33 +8,21 @@ import { listDiceByWorldId } from '../db/queries/dice.js';
 import { getMessageById } from '../db/queries/messages.js';
 import { updateMessageDiceRolls } from '../db/queries/message-dice.js';
 import { getSessionPersonaStateValues } from '../db/queries/session-state-values.js';
-import { MAX_FACES, MIN_FACES } from './dice-rules.js';
+import { facesFromValue, hitBand, MIN_FACES, parseDiceValue } from '../../shared/dice.mjs';
 import { createLogger, formatMeta } from '../utils/logger.js';
 
 const log = createLogger('dice', 'magenta');
-
-function parseNumber(json) {
-  if (json == null) return null;
-  let value;
-  try {
-    value = JSON.parse(json);
-  } catch {
-    return null;
-  }
-  if (typeof value === 'string' && value.trim()) value = Number(value);
-  return Number.isFinite(value) ? value : null;
-}
 
 /** 返回 { faces, binding } 或 { skipped, binding } */
 function resolveFaces(die, stateRows) {
   if (die.face_source === 'fixed') return { faces: die.faces, binding: null };
   if (!die.field_id) return { skipped: '绑定的状态已不存在', binding: null };
   if (die.field_type !== 'number') return { skipped: `「${die.field_label}」已不是数值状态`, binding: null };
-  const value = parseNumber(stateRows().find((row) => row.field_key === die.field_key)?.effective_value_json);
+  const value = parseDiceValue(stateRows().find((row) => row.field_key === die.field_key)?.effective_value_json);
   const binding = { label: die.field_label, value };
   if (value === null) return { skipped: `「${die.field_label}」还没有数值`, binding };
-  const faces = Math.min(Math.floor(value), MAX_FACES);
-  if (faces < MIN_FACES) return { skipped: `「${die.field_label}」是 ${value}，不足 ${MIN_FACES} 面`, binding };
+  const faces = facesFromValue(value);
+  if (faces === null) return { skipped: `「${die.field_label}」是 ${value}，不足 ${MIN_FACES} 面`, binding };
   return { faces, binding };
 }
 
@@ -43,7 +31,7 @@ export function rollDie(die, stateRows, randomInt = crypto.randomInt) {
   const { faces = null, binding, skipped = null } = resolveFaces(die, stateRows);
   if (skipped) return { ...base, faces: null, value: null, band: null, prompt: '', binding, skipped };
   const value = randomInt(1, faces + 1);
-  const hit = die.bands.find((band) => value >= band.min && (band.max === null || value <= band.max));
+  const hit = hitBand(die.bands, value);
   return {
     ...base, faces, value, band: hit ? { min: hit.min, max: hit.max } : null, prompt: hit?.prompt ?? '', binding, skipped: null,
   };

@@ -3,12 +3,13 @@
 // 模型只写判断与创作的内容：面数写整数或「玩家.<数值状态>」，各档写成 { "1-5": 提示词, "16+": 提示词 }。
 // 后端补齐：绑定字段的定位（含同一批里即将新建的字段）、区间校验、各档概率。
 
+import { bandPoints, facesFromDefault, formatChance } from '../../../shared/dice.mjs';
 import { getDieById } from '../../../backend/db/queries/dice.js';
 import { getPersonaStateValuesWithFields } from '../../../backend/db/queries/persona-state-values.js';
 import { createDie, deleteDie, listDice, reorderDice, updateDie } from '../../../backend/services/dice.js';
 import { normalizeDie } from '../../../backend/services/dice-rules.js';
 
-import { claimName, compact, fail, parseFields, parseStoredValue, requireObjectKeys, requireText } from './common.js';
+import { claimName, compact, fail, parseFields, requireObjectKeys, requireText } from './common.js';
 import { any, bool, intAtLeast, object, oneOf, text } from './coerce.js';
 import { halfWidth, resolveFaces } from './dice-faces.js';
 import { fieldRowsWithPending } from './fields.js';
@@ -53,17 +54,16 @@ function initialFaces(die) {
   if (die.face_source === 'fixed') return die.faces;
   if (die.field_type !== 'number') return null;
   const row = getPersonaStateValuesWithFields(die.world_id).find((item) => item.field_key === die.field_key);
-  const value = Math.floor(Number(parseStoredValue('number', row?.default_value_json)));
-  return value >= 2 ? value : null;
+  return facesFromDefault(row?.default_value_json);
 }
 
 /** 如 { "1-5": "25%", "未命中": "50%" }；让模型按概率调整区间，不用自己算 */
 function oddsView(bands, faces) {
-  const percent = (points) => `${Number(((points / faces) * 100).toFixed(1))}%`;
+  const percent = (points) => formatChance(points / faces, '0%');
   const odds = {};
   let covered = 0;
   for (const band of bands) {
-    const points = Math.max(0, Math.min(band.max ?? faces, faces) - band.min + 1);
+    const points = bandPoints(band, faces);
     covered += points;
     odds[pointsOf(band)] = percent(points);
   }
@@ -75,12 +75,14 @@ function oddsView(bands, faces) {
 export function oddsWarnings(die) {
   const faces = initialFaces(die);
   if (!faces || die.trigger_mode !== 'manual') return [];
-  const odds = oddsView(die.bands, faces);
-  const unreachable = die.bands.map(pointsOf).filter((points) => odds[points] === '0%');
-  const first = pointsOf(die.bands[0]);
+  const unreachable = die.bands.filter((band) => bandPoints(band, faces) === 0).map(pointsOf);
+  const first = die.bands[0];
+  const points = first ? bandPoints(first, faces) : 0;
+  const share = points / faces < 0.6005 ? '超过 60%' : formatChance(points / faces);
+  const heavy = die.bands.length > 1 && points * 5 > faces * 3;
   return [
     unreachable.length > 0 && `骰子「${die.name}」按初始值只有 ${faces} 面，掷不到 ${unreachable.join('、')}`,
-    die.bands.length > 1 && parseFloat(odds[first]) > 60 && `骰子「${die.name}」的 ${first} 占 ${odds[first]}，若是失败档，玩家会不敢掷`,
+    heavy && `骰子「${die.name}」的 ${pointsOf(first)} 占 ${share}，若是失败档，玩家会不敢掷`,
   ].filter(Boolean).map((text) => `${text} → 用 update 改 bands 的分界（旧档写 null），或提高玩家卡的初始值`);
 }
 
