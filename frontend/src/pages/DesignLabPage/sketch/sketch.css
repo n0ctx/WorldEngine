@@ -4,6 +4,7 @@
  * 视觉出样可以在 .we-sketch-* 上重新声明 token，只作用于出样一侧。 */
 
 @import './reading.css';
+@import './film.css';
 
 .we-sketch-compare {
   display: grid;

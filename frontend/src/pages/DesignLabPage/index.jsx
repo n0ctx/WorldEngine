@@ -12,6 +12,7 @@ import { DRAFTS } from './drafts.js';
 import './lab.css';
 import './sketch/sketch.css';
 import GraphicsTab from './GraphicsTab.jsx';
+import FilmTab from './sketch/film/FilmTab.jsx';
 import MotionTab from './MotionTab.jsx';
 import ReadingTab from './sketch/ReadingTab.jsx';
 import VisualTab from './VisualTab.jsx';
@@ -24,6 +25,7 @@ const ACCENTS = [
 ];
 
 const TABS = [
+  { key: 'film', label: '电影样片', Content: FilmTab },
   { key: 'reading', label: '新版试读', Content: ReadingTab },
   { key: 'motion', label: '动效', Content: MotionTab },
   { key: 'visual', label: '视觉', Content: VisualTab },
@@ -69,7 +71,10 @@ export default function DesignLabPage() {
 
 function LabSession({ entry }) {
   const { reduced, pack } = useMotion();
-  const [tab, setTab] = useState(() => ['reading', 'harbor', 'foglight', 'worlds'].includes(entry) ? 'reading' : 'motion');
+  const [tab, setTab] = useState(() => {
+    if (entry === 'film') return 'film';
+    return ['reading', 'harbor', 'foglight', 'worlds'].includes(entry) ? 'reading' : 'motion';
+  });
   const [accent, setAccent] = useState(ACCENTS[0].color);
   const [themeId, setThemeId] = useState(DEFAULT_THEME_ID);
 
@@ -137,7 +142,7 @@ function LabSession({ entry }) {
         />
       </header>
 
-      <Content startImmersive={['harbor', 'foglight', 'worlds'].includes(entry)} startWorld={entry === 'worlds' ? 'everyday' : 'harbor'} />
+      <Content startFilm={entry === 'film'} startImmersive={['harbor', 'foglight', 'worlds'].includes(entry)} startWorld={entry === 'worlds' ? 'everyday' : 'harbor'} />
     </div>
   );
 }
