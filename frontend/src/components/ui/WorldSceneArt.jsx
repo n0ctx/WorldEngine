@@ -218,7 +218,7 @@ export default function WorldSceneArt({ name, className, variant = 'card' }) {
           <rect x="8" y="8" width={W - 16} height={H - 16} fill="none" stroke={s.land[0]} strokeWidth="1.2" />
           <rect x="13" y="13" width={W - 26} height={H - 26} fill="none" stroke={s.land[0]} strokeWidth="0.8" />
           <g fill={s.land[0]} fillOpacity="0.85">
-            {s.frame.map((seg) => <rect key={`${seg.x}-${seg.y}`} x={seg.x} y={seg.y} width={seg.w} height={seg.h} />)}
+            {s.frame.map((seg, index) => <rect key={index} x={seg.x} y={seg.y} width={seg.w} height={seg.h} />)}
           </g>
         </>
       )}
